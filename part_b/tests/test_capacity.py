@@ -131,3 +131,37 @@ class TestShoringCandidates(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShoringRecommend(unittest.TestCase):
+    def _v_scene(self):
+        from part_b.physics import client
+        from part_b.scenes import registry
+
+        if not client.available():
+            self.skipTest("physics env not installed")
+        return client, client.run_job({"op": "settle", "scene": registry.generate("v_shape", {}, 42)})
+
+    def test_lp_only_recommendation_is_marked_not_simulated(self):
+        from part_b.capacity.shoring import recommend
+
+        _, s = self._v_scene()
+        ks = {"blocks": [{"removed_block_id": "wall_left", "label": "KEYSTONE", "moved_blocks": ["slab_left"], "risk": "RED"}]}
+        r = recommend(s, LoadCase("slab_left"), keystones=ks)
+        self.assertEqual(r["status"], "OK")
+        self.assertTrue(all(not p["simulated"] for p in r["props"]))
+        self.assertTrue(all(p["capacity_status"] == "NOT_ASSESSABLE" for p in r["props"]))
+        self.assertIn(r["shoring"]["target_status_after"], ("NOT_ASSESSABLE", "TARGET_NOT_MET", "TARGET_MET"))
+        self.assertFalse(r["shoring"]["achieved"])  # no sourced material or prop rating
+
+    def test_simulation_picks_props_that_stop_the_slab(self):
+        from part_b.capacity.shoring import recommend
+
+        client, s = self._v_scene()
+        ks = {"blocks": [{"removed_block_id": "wall_left", "label": "KEYSTONE", "moved_blocks": ["slab_left"], "risk": "RED"}]}
+        r = recommend(s, LoadCase("slab_left"), keystones=ks, run_job=client.run_job, sim_top_k=3)
+        left = [p for p in r["props"] if p["block_id"] == "slab_left"]
+        self.assertTrue(left)
+        self.assertTrue(all(p["simulation_safe"] for p in left))
+        self.assertTrue(all(p["simulation_max_displacement_m"] <= 0.05 for p in left))
+        self.assertTrue(any(row["lp_sim_agree"] is False for row in r["simulation_checks"]))  # disagreement reported
