@@ -28,7 +28,19 @@ def client() -> TestClient:
     return TestClient(create_app())
 
 
-def test_health_endpoint_separates_backend_and_model_readiness(client: TestClient) -> None:
+@pytest.fixture()
+def no_checkpoint(tmp_path, monkeypatch):
+    """Point the default checkpoint paths at a missing file, independent of what is on disk."""
+    from server.routes import health
+
+    missing = tmp_path / "absent" / "best.pt"
+    for module in (health, defect_service):
+        monkeypatch.setattr(module, "DEFAULT_CHECKPOINT_PATH", missing, raising=False)
+        monkeypatch.setattr(module, "DEFAULT_THRESHOLDS_PATH", missing.with_name("thresholds.json"), raising=False)
+    return missing
+
+
+def test_health_endpoint_separates_backend_and_model_readiness(client: TestClient, no_checkpoint) -> None:
     res = client.get("/api/health")
     assert res.status_code == 200
     body = res.json()
@@ -39,7 +51,7 @@ def test_health_endpoint_separates_backend_and_model_readiness(client: TestClien
     assert body["execution_readiness"]["defect_cnn"] == "MODEL_UNAVAILABLE"
 
 
-def test_valid_image_upload_with_missing_checkpoint_returns_unknown(client: TestClient) -> None:
+def test_valid_image_upload_with_missing_checkpoint_returns_unknown(client: TestClient, no_checkpoint) -> None:
     res = client.post(
         "/api/defects",
         files={"image": ("slab.png", _make_png_bytes(), "image/png")},
