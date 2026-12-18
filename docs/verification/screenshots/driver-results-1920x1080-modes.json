@@ -1,0 +1,52 @@
+{
+  "viewport": "1920x1080",
+  "steps": [
+    {
+      "name": "page-before-nav",
+      "href": "http://localhost:5180/",
+      "title": "SUB-SURFACE — Offline Rescue Operations Console",
+      "text": "SUB-SURFACE\nRescue Decision Support\nSynthetic demonstration (handmade)\nNETWORK STATUS UNKNOWN\nNOT EXECUTED · SYNTHETIC-BENCH\nHEALTH: CHECKING\nEngineer review re",
+      "modules": 9
+    },
+    {
+      "name": "initial-status",
+      "revision": "Scene revision 0 · 0 object(s)",
+      "scale": "SCALE: RELATIVE_ONLY · distances are relative, not metres",
+      "banner": "",
+      "mode": "RELATIVE_VISUAL_RECONSTRUCTION",
+      "stages": [
+        "Acquire site = PENDING (upload a photograph)",
+        "Reconstruct = PENDING (run reconstruction)",
+        "Annotate structure = PENDING (add structural hypotheses)",
+        "Define scientific inputs = BLOCKED (Analysis mode is relative visual reconstruction. Switch to an operator metric hypothesis or a synthetic benchmark.)",
+        "Analyze structure = PENDING (no analysis computed for this revision)",
+        "Plan candidate routes = PENDING (compute routes)",
+        "Simulate intervention = PENDING (run removal simulation)",
+        "Review and export = PENDING (export report for current revision)"
+      ],
+      "log": ""
+    },
+    {
+      "name": "screenshot:1920x1080-05-science-status",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\screenshots\\1920x1080-05-science-status.png"
+    }
+  ],
+  "consoleErrors": [],
+  "assertions": [
+    {
+      "name": "reconstruction workspace mounts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "all eight render modes toggle aria-pressed",
+      "ok": true,
+      "detail": "[[\"Photo Realism\",\"Photo Realism\"],[\"Point Cloud\",\"Point Cloud\"],[\"Depth\",\"Depth\"],[\"Structural\",\"Structural\"],[\"Hybrid\",\"Hybrid\"],[\"Risk Analysis\",\"Risk Analysis\"],[\"Wireframe\",\"Wireframe\"],[\"Section View\",\"Section View\"]]"
+    },
+    {
+      "name": "no uncaught page exceptions or console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

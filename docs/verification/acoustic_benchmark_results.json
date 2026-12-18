@@ -1,0 +1,175 @@
+{
+  "test_main": {
+    "knocks": {
+      "n": 900,
+      "decisions": {
+        "DECOY REJECTED": 120,
+        "NO SOURCE": 727,
+        "NOT COMPUTABLE": 23,
+        "SURVIVOR CANDIDATE": 30
+      },
+      "recall_candidate_rate": 0.03333333333333333,
+      "recall_95ci": [
+        0.022600626487502645,
+        0.04724521648998416
+      ],
+      "error_m": {
+        "mean": 2.133041871781632,
+        "median": 2.2088195658167176,
+        "p90": 2.5216553054254955,
+        "max": 3.0850576558536638
+      },
+      "error_by_depth_m": {
+        "2.0": {
+          "n": 30,
+          "median": 2.2088195658167176
+        }
+      },
+      "error_by_snr_db": {
+        "10.0": {
+          "n": 30,
+          "median": 2.2088195658167176
+        }
+      },
+      "rejected_by_rule": {
+        "R3_leave_one_sensor_out": 120,
+        "R2_buried_inside_volume": 94,
+        "R1_residual": 40
+      },
+      "detection_by_snr": {
+        "10.0": {
+          "n": 150,
+          "candidate": 30,
+          "no_source": 0,
+          "decoy_rejected": 120
+        },
+        "5.0": {
+          "n": 150,
+          "candidate": 0,
+          "no_source": 127,
+          "decoy_rejected": 0
+        },
+        "0.0": {
+          "n": 150,
+          "candidate": 0,
+          "no_source": 150,
+          "decoy_rejected": 0
+        },
+        "-5.0": {
+          "n": 150,
+          "candidate": 0,
+          "no_source": 150,
+          "decoy_rejected": 0
+        },
+        "-8.0": {
+          "n": 150,
+          "candidate": 0,
+          "no_source": 150,
+          "decoy_rejected": 0
+        },
+        "-10.0": {
+          "n": 150,
+          "candidate": 0,
+          "no_source": 150,
+          "decoy_rejected": 0
+        }
+      }
+    },
+    "decoys": {
+      "diffuse": {
+        "n": 100,
+        "false_alarms": 0,
+        "false_alarm_rate": 0.0,
+        "fa_95ci": [
+          0.0,
+          0.03621669264517641
+        ],
+        "decisions": {
+          "SURVIVOR CANDIDATE": 0,
+          "DECOY REJECTED": 0,
+          "NO SOURCE": 100,
+          "NOT COMPUTABLE": 0
+        }
+      },
+      "surface_generator": {
+        "n": 100,
+        "false_alarms": 21,
+        "false_alarm_rate": 0.21,
+        "fa_95ci": [
+          0.1349436957053291,
+          0.30291537935054064
+        ],
+        "decisions": {
+          "SURVIVOR CANDIDATE": 21,
+          "DECOY REJECTED": 29,
+          "NO SOURCE": 50,
+          "NOT COMPUTABLE": 0
+        }
+      },
+      "buried_generator": {
+        "n": 100,
+        "false_alarms": 2,
+        "false_alarm_rate": 0.02,
+        "fa_95ci": [
+          0.0024313368239425423,
+          0.07038393247107011
+        ],
+        "decisions": {
+          "SURVIVOR CANDIDATE": 2,
+          "DECOY REJECTED": 48,
+          "NO SOURCE": 50,
+          "NOT COMPUTABLE": 0
+        }
+      },
+      "ALL_DECOYS": {
+        "n": 300,
+        "false_alarms": 23,
+        "false_alarm_rate": 0.07666666666666666,
+        "fa_95ci": [
+          0.04921878387567448,
+          0.11281811536048231
+        ]
+      }
+    }
+  },
+  "dev_homogeneous_control": {
+    "knocks": {
+      "n": 10,
+      "decisions": {
+        "SURVIVOR CANDIDATE": 10
+      },
+      "recall_candidate_rate": 1.0,
+      "recall_95ci": [
+        0.6915028921812392,
+        1.0
+      ],
+      "error_m": {
+        "mean": 0.05141082954836427,
+        "median": 0.03597914380131271,
+        "p90": 0.11481835404629827,
+        "max": 0.15151863636606527
+      },
+      "error_by_depth_m": {
+        "5.0": {
+          "n": 10,
+          "median": 0.03597914380131271
+        }
+      },
+      "error_by_snr_db": {
+        "10.0": {
+          "n": 10,
+          "median": 0.03597914380131271
+        }
+      },
+      "rejected_by_rule": {},
+      "detection_by_snr": {
+        "10.0": {
+          "n": 10,
+          "candidate": 10,
+          "no_source": 0,
+          "decoy_rejected": 0
+        }
+      }
+    }
+  }
+}

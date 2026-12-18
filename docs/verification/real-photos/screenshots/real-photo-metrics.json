@@ -1,0 +1,46 @@
+{
+  "results": [
+    {
+      "file": "01-pancake-collapse-mexico-1985.jpg",
+      "wallMs": 2074,
+      "dims": "Stage 1 · Source photographsDrop JPG or PNG photographs hereor browse · max 25 MB each · processed locallyBrowse files01-pancake-collapse-mexico-1985.jpg · 1920×1270unknownfrontleftrightreartopRemove",
+      "logs": "1:05:31 AM  Local reconstruction service reachable · depth model OK (loaded)\n1:05:32 AM  Uploaded 01-pancake-collapse-mexico-1985.jpg (1920×1270, 658 KB, sha256 a9c98385d40a…)\n1:05:32 AM  Depth inference started for 01-pancake-collapse-mexico-1985.jpg (local, CPU)\n1:05:33 AM  Depth OK · 1566.4 ms · cache hit · depth-anything/Depth-Anything-V2-Small-hf\n1:05:34 AM  AI-ESTIMATED VISIBLE-SURFACE MESH: 33,152 vertices, 49,549 triangles\n1:05:34 AM  Point cloud: 97,286 points in 1239 ms (relative units, scale RELATIVE_ONLY)\n1:05:36 AM  Suggested AI-SLAB-01 (AI_ESTIMATED, UNVERIFIED — confirm or edit geometry)"
+    },
+    {
+      "file": "02-leanto-collapse-hualien-2024.jpg",
+      "wallMs": 2735,
+      "dims": "Stage 1 · Source photographsDrop JPG or PNG photographs hereor browse · max 25 MB each · processed locallyBrowse files02-leanto-collapse-hualien-2024.jpg · 1920×1451unknownfrontleftrightreartopRemove",
+      "logs": "1:05:39 AM  Local reconstruction service reachable · depth model OK (loaded)\n1:05:39 AM  Uploaded 02-leanto-collapse-hualien-2024.jpg (1920×1451, 795 KB, sha256 cc6659034f6d…)\n1:05:40 AM  Depth inference started for 02-leanto-collapse-hualien-2024.jpg (local, CPU)\n1:05:41 AM  Depth OK · 1725.9 ms · cache hit · depth-anything/Depth-Anything-V2-Small-hf\n1:05:43 AM  AI-ESTIMATED VISIBLE-SURFACE MESH: 37,856 vertices, 41,701 triangles\n1:05:43 AM  Point cloud: 111,511 points in 1820 ms (relative units, scale RELATIVE_ONLY)\n1:05:45 AM  Suggested AI-SLAB-01 (AI_ESTIMATED, UNVERIFIED — confirm or edit geometry)"
+    },
+    {
+      "file": "03-partial-rc-collapse-izmir-2020.jpg",
+      "wallMs": 2569,
+      "dims": "Stage 1 · Source photographsDrop JPG or PNG photographs hereor browse · max 25 MB each · processed locallyBrowse files03-partial-rc-collapse-izmir-2020.jpg · 1280×1920unknownfrontleftrightreartopRemove",
+      "logs": "1:05:47 AM  Local reconstruction service reachable · depth model OK (loaded)\n1:05:48 AM  Uploaded 03-partial-rc-collapse-izmir-2020.jpg (1280×1920, 527 KB, sha256 1bf47cea9328…)\n1:05:48 AM  Depth inference started for 03-partial-rc-collapse-izmir-2020.jpg (local, CPU)\n1:05:49 AM  Depth OK · 1766.2 ms · cache hit · depth-anything/Depth-Anything-V2-Small-hf\n1:05:51 AM  AI-ESTIMATED VISIBLE-SURFACE MESH: 75,264 vertices, 121,905 triangles\n1:05:51 AM  Point cloud: 98,272 points in 1265 ms (relative units, scale RELATIVE_ONLY)\n1:05:53 AM  Suggested AI-SLAB-01 (AI_ESTIMATED, UNVERIFIED — confirm or edit geometry)"
+    },
+    {
+      "file": "04-debris-field-rubble-ruins.jpg",
+      "wallMs": 2269,
+      "dims": "Stage 1 · Source photographsDrop JPG or PNG photographs hereor browse · max 25 MB each · processed locallyBrowse files04-debris-field-rubble-ruins.jpg · 1920×1440unknownfrontleftrightreartopRemove",
+      "logs": "1:05:55 AM  Local reconstruction service reachable · depth model OK (loaded)\n1:05:56 AM  Uploaded 04-debris-field-rubble-ruins.jpg (1920×1440, 1129 KB, sha256 636053cf5ff1…)\n1:05:56 AM  Depth inference started for 04-debris-field-rubble-ruins.jpg (local, CPU)\n1:05:57 AM  Depth OK · 1295.5 ms · cache hit · depth-anything/Depth-Anything-V2-Small-hf\n1:05:58 AM  AI-ESTIMATED VISIBLE-SURFACE MESH: 37,632 vertices, 43,051 triangles\n1:05:58 AM  Point cloud: 110,574 points in 1295 ms (relative units, scale RELATIVE_ONLY)\n1:06:01 AM  Suggested AI-SLAB-01 (AI_ESTIMATED, UNVERIFIED — confirm or edit geometry)"
+    }
+  ],
+  "consoleErrors": [
+    {
+      "file": "01-pancake-collapse-mexico-1985.jpg",
+      "errs": 0
+    },
+    {
+      "file": "02-leanto-collapse-hualien-2024.jpg",
+      "errs": 0
+    },
+    {
+      "file": "03-partial-rc-collapse-izmir-2020.jpg",
+      "errs": 0
+    },
+    {
+      "file": "04-debris-field-rubble-ruins.jpg",
+      "errs": 0
+    }
+  ]
+}

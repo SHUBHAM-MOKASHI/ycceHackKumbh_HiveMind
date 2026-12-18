@@ -1,0 +1,76 @@
+{
+  "viewport": "1366x768",
+  "steps": [
+    {
+      "name": "page-before-nav",
+      "href": "http://127.0.0.1:4180/",
+      "title": "SUB-SURFACE — Offline Rescue Operations Console",
+      "text": "SUB-SURFACE\nRescue Decision Support\nSynthetic demonstration (handmade)\nNETWORK STATUS UNKNOWN\nNOT EXECUTED · SYNTHETIC-BENCH\nHEALTH: BACKEND READY\nEngineer revi",
+      "modules": 9
+    },
+    {
+      "name": "initial-status",
+      "revision": "Scene revision 0 · 0 object(s)",
+      "scale": "SCALE: RELATIVE_ONLY · distances are relative, not metres",
+      "banner": "",
+      "mode": "RELATIVE_VISUAL_RECONSTRUCTION",
+      "stages": [
+        "Acquire site = PENDING (upload a photograph)",
+        "Reconstruct = PENDING (run reconstruction)",
+        "Annotate structure = PENDING (add structural hypotheses)",
+        "Define scientific inputs = BLOCKED (Analysis mode is relative visual reconstruction. Switch to an operator metric hypothesis or a synthetic benchmark.)",
+        "Analyze structure = PENDING (no analysis computed for this revision)",
+        "Plan candidate routes = PENDING (compute routes)",
+        "Simulate intervention = PENDING (run removal simulation)",
+        "Review and export = PENDING (export report for current revision)"
+      ],
+      "log": ""
+    },
+    {
+      "name": "reconstruction-status",
+      "busy": "AI-ESTIMATED VISIBLE-SURFACE MESH & RGB point cloud ready (relative units)."
+    },
+    {
+      "name": "statistics",
+      "cloudMeta": ""
+    },
+    {
+      "name": "screenshot:1366x768-01-photo-reconstruction",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\production-build\\screenshots\\1366x768-01-photo-reconstruction.png"
+    },
+    {
+      "name": "screenshot:1366x768-05-science-status",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\production-build\\screenshots\\1366x768-05-science-status.png"
+    }
+  ],
+  "consoleErrors": [],
+  "assertions": [
+    {
+      "name": "reconstruction workspace mounts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "photograph uploaded and listed",
+      "ok": true,
+      "detail": "synthetic-test-site.jpg · 1280×853\nunknown\nfront\nleft\nright\nrear\ntop\nRemove"
+    },
+    {
+      "name": "reconstruction finished",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no external network requests (localhost only)",
+      "ok": true,
+      "detail": "19 requests; external="
+    },
+    {
+      "name": "no uncaught page exceptions or console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "networkRequests": 19,
+  "failedRequests": []
+}

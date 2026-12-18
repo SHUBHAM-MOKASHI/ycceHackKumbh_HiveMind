@@ -1,0 +1,10 @@
+# Real Disaster-Site Photograph Sources & Usage Permissions
+
+All photographs below are authentic, non-AI-generated disaster/rubble photographs downloaded from Wikimedia Commons for offline prototype verification and demonstration of SUB-SURFACE. No graphic injuries or identifiable victims are shown.
+
+| Local Filename | Collapse Category | Original Source URL | License | Attribution | Description |
+|---|---|---|---|---|---|
+| `01-pancake-collapse-mexico-1985.jpg` | Pancake collapse | https://commons.wikimedia.org/wiki/File:1985_Mexico_Earthquake_-_Eight-story_building_collapsed.jpg | Public domain (USGS) | United States Geological Survey (USGS) | Eight-story reinforced-concrete building pancake collapse following the 1985 Mexico City earthquake, showing stacked horizontal floor slabs. |
+| `02-leanto-collapse-hualien-2024.jpg` | Lean-to / tilted building collapse | https://commons.wikimedia.org/wiki/File:Rescue_workers_near_the_semi-collapsed_ten-story_Uranus_Building_on_Xuanyuan_Road_after_the_2024_Hualien_earthquake.jpg | CC BY 2.0 | Official Photo by Shufu Liu / Office of the President, Republic of China (Taiwan) | Semi-collapsed tilted ten-story Uranus Building on Xuanyuan Road after the 2024 Hualien earthquake, showing severe structural tilt and lower-story crushing. |
+| `03-partial-rc-collapse-izmir-2020.jpg` | Partial reinforced-concrete building collapse | https://commons.wikimedia.org/wiki/File:2020_Aegean_Sea_earthquake_collapsed_building.jpg | Public domain (VOA) | Oğulcan Bakiler (Voice of America) | Partial reinforced-concrete building collapse in İzmir following the 2020 Aegean Sea earthquake, showing exposed columns, slabs, facade damage, and foreground rubble. |
+| `04-debris-field-rubble-ruins.jpg` | Irregular concrete rubble & debris field | https://commons.wikimedia.org/wiki/File:Concrete_rubble_and_ruins_-_geograph.org.uk_-_7751896.jpg | CC BY-SA 2.0 | Trevor Littlewood (Geograph) | Irregular concrete rubble and fragmented slab/brick debris field at a demolished/collapsed structure site. |

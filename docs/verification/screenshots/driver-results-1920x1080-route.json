@@ -1,0 +1,160 @@
+{
+  "viewport": "1920x1080",
+  "steps": [
+    {
+      "name": "page-before-nav",
+      "href": "http://localhost:5180/",
+      "title": "SUB-SURFACE — Offline Rescue Operations Console",
+      "text": "SUB-SURFACE\nRescue Decision Support\nSynthetic demonstration (handmade)\nNETWORK STATUS UNKNOWN\nNOT EXECUTED · SYNTHETIC-BENCH\nHEALTH: CHECKING\nEngineer review re",
+      "modules": 9
+    },
+    {
+      "name": "initial-status",
+      "revision": "Scene revision 0 · 0 object(s)",
+      "scale": "SCALE: RELATIVE_ONLY · distances are relative, not metres",
+      "banner": "",
+      "mode": "RELATIVE_VISUAL_RECONSTRUCTION",
+      "stages": [
+        "Acquire site = PENDING (upload a photograph)",
+        "Reconstruct = PENDING (run reconstruction)",
+        "Annotate structure = PENDING (add structural hypotheses)",
+        "Define scientific inputs = BLOCKED (Analysis mode is relative visual reconstruction. Switch to an operator metric hypothesis or a synthetic benchmark.)",
+        "Analyze structure = PENDING (no analysis computed for this revision)",
+        "Plan candidate routes = PENDING (compute routes)",
+        "Simulate intervention = PENDING (run removal simulation)",
+        "Review and export = PENDING (export report for current revision)"
+      ],
+      "log": ""
+    },
+    {
+      "name": "route-computed",
+      "routeStatus": "GEOMETRIC_CANDIDATE · revision 1 · grid 0.1 m · 70×50×30 voxels",
+      "excerpt": "GEOMETRIC_CANDIDATE · revision 1 · grid 0.1 m · 70×50×30 voxels\nnull\nRoute 1 (primary)\nLength (m)\n4.077\nMin clearance (m)\n0.050\nWaypoints\n31\nExplored nodes\n6272\nSearch time (ms)\n650.6\nCollision check\nPASS: every step traversable; no corner cutting\nClassification\nGEOMETRIC_CANDIDATE (not structural s"
+    },
+    {
+      "name": "screenshot:1920x1080-02-route-computed",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\screenshots\\1920x1080-02-route-computed.png"
+    },
+    {
+      "name": "removal-computed",
+      "removalStatus": "Removal of PIER-L computed at revision 2.",
+      "summary": "POTENTIALLY_CRITICAL\nRemoved ID\nPIER-L\nMax modelled displacement\n38.48 cm (benchmark 5 cm)\nAffected objects\nSLAB\nInitial stability\nstable (settle 0.19 mm)\nModelled supports of block\nPIER-L-SLAB, PIER-L-ground\nScene revision\n2\nEngine\nrapier3d-compat 0.21.0\nComputation\n5282 ms\nMotion at end of run\n0.0"
+    },
+    {
+      "name": "screenshot:1920x1080-03-removal-computed",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\screenshots\\1920x1080-03-removal-computed.png"
+    },
+    {
+      "name": "reassess-status",
+      "reassessStatus": "Removal of PIER-L computed at revision 2."
+    },
+    {
+      "name": "reassessment",
+      "excerpt": "Verdict: ROUTE_CHANGED\n\nScene\tRoute status\tLength (m)\tMin clearance (m)\tCandidates\nBefore removal\tGEOMETRIC_CANDIDATE\t5.749\t0.050\t2\nAfter removal (hypothetical)\tGEOMETRIC_CANDIDATE\t6.392\t0.050\t2\n\nVoxels changed: 3704. FREE→OCCUPIED 1632, OCCUPIED→FREE 2072, OCCUPIED→UNKNOWN 0.\n\nGeometric feasibility"
+    },
+    {
+      "name": "screenshot:1920x1080-04-reassessment",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\screenshots\\1920x1080-04-reassessment.png"
+    },
+    {
+      "0": "Acquire site = PENDING (upload a photograph)",
+      "1": "Reconstruct = PENDING (run reconstruction)",
+      "2": "Annotate structure = COMPLETE (3 object(s))",
+      "3": "Define scientific inputs = COMPLETE (SYNTHETIC_BENCHMARK · scale OPERATOR_ESTIMATED)",
+      "4": "Analyze structure = PARTIAL (occupancy/cavities via routing & removal; equilibrium NOT_COMPUTABLE)",
+      "5": "Plan candidate routes = PENDING (compute routes)",
+      "6": "Simulate intervention = COMPLETE (PIER-L: POTENTIALLY_CRITICAL)",
+      "7": "Review and export = PENDING (export report for current revision)",
+      "name": "stages-after-analysis"
+    },
+    {
+      "name": "screenshot:1920x1080-05-science-status",
+      "file": "C:\\Users\\Shubham\\OneDrive\\Desktop\\YCCE_HackKumbh-photo3d\\docs\\verification\\screenshots\\1920x1080-05-science-status.png"
+    }
+  ],
+  "consoleErrors": [],
+  "assertions": [
+    {
+      "name": "reconstruction workspace mounts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "benchmark banner shown for synthetic scene",
+      "ok": true,
+      "detail": "SYNTHETIC ENGINEERING BENCHMARK · known test geometry · NOT the photographed site"
+    },
+    {
+      "name": "synthetic scene mode is SYNTHETIC_BENCHMARK",
+      "ok": true,
+      "detail": "SYNTHETIC_BENCHMARK"
+    },
+    {
+      "name": "route response is GEOMETRIC_CANDIDATE",
+      "ok": true,
+      "detail": "GEOMETRIC_CANDIDATE · revision 1 · grid 0.1 m · 70×50×30 voxels"
+    },
+    {
+      "name": "route panel shows structural NOT_COMPUTABLE note",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "routes layer enabled after computation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "route withdrawn after scene revision change",
+      "ok": true,
+      "detail": "Scene changed (now revision 2). Previous routes are withdrawn; recompute to see current results."
+    },
+    {
+      "name": "removal produced an actual classification",
+      "ok": true,
+      "detail": "POTENTIALLY_CRITICAL\nRemoved ID\nPIER-L\nMax modelled displacement\n38.48 cm (benchmark 5 cm)\nAffected objects\nSLAB\nInitial"
+    },
+    {
+      "name": "removal displacement is stated in cm",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "playback advances over actual recorded frames",
+      "ok": true,
+      "detail": "scrub=596"
+    },
+    {
+      "name": "reassessment shows verdict and before/after rows",
+      "ok": true,
+      "detail": "Verdict: ROUTE_CHANGED\n\nScene\tRoute status\tLength (m)\tMin clearance (m)\tCandidates\nBefore removal\tGEOMETRIC_CANDIDATE\t5."
+    },
+    {
+      "name": "reset withdraws the removal result and reassessment",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "scientific status lists equilibrium as NOT_COMPUTABLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "route stage complete only when a current route exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no external network requests (localhost only)",
+      "ok": true,
+      "detail": "67 requests; external="
+    },
+    {
+      "name": "no uncaught page exceptions or console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "networkRequests": 67,
+  "failedRequests": []
+}
