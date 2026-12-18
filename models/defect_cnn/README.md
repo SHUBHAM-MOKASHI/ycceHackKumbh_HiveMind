@@ -18,6 +18,7 @@ synthetic smoke data and is not validation.
 | `evaluate.py` | Per-class and macro/micro metrics, validation-only threshold tuning, latency |
 | `inference.py` | Offline single-image inference with structured, status-labelled output |
 | `contract.py` | Structural evidence contract and validator (no capacity or probability fields) |
+| `codebrim.py` | CODEBRIM XML parser, annotation statistics, box-crop manifest builder (see `CODEBRIM_INSPECTION.md`) |
 | `synthetic.py` | **SMOKE DATA ONLY.** Procedurally drawn shapes, for software checks |
 | `tests/` | `unittest` suite, standard library only |
 | `API_CONTRACT.md` | Contract for the frontend and backend teams |
@@ -27,13 +28,14 @@ synthetic smoke data and is not validation.
 CSV, UTF-8, one row per image:
 
 ```
-image_path,structure_id,crack,spalling,exposed_reinforcement,corrosion,none,other_unknown
-images/0001.jpg,S03,1,0,0,0,0,0
+image_path,structure_id,none,crack,spalling,efflorescence,exposed_reinforcement,corrosion,other_unknown
+images/0001.jpg,S03,0,1,0,0,0,0,
 ```
 
 - `structure_id` is **required**. Splits are grouped by it, so no structure appears in two
   splits. A row without it is rejected.
-- Label columns must be `0` or `1`. Anything else is a hard error.
+- Label columns must be `0`, `1` or blank. Blank means unknown (not annotated by the source); it is
+  excluded from loss and metrics, never read as `0`. Anything else is a hard error.
 - Classes come only from label columns. A label with fewer than `--min-positives` positives in
   train **or** validation is excluded and the reason is recorded.
 
