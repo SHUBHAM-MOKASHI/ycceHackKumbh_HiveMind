@@ -1,0 +1,6 @@
+# Local depth and reconstruction backend (CPU). Install torch first from the CPU index, then:
+#   pip install -r reconstruction/requirements.txt
+# torchvision is imported by the Depth Anything V2 image processor (AutoImageProcessor).
+# Verified on Python 3.13.5 with torch 2.14.0+cpu: torchvision 0.29.2 declares torch>=2.14.0 and the
+# real CPU depth test (reconstruction/tests/test_pipeline.py::test_real_cpu_inference_produces_relative_depth_and_caches) passes.
+torchvision==0.29.2

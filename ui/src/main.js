@@ -158,6 +158,7 @@ function startApp() {
   let availableDatasets = 0
   let totalDatasets = 6
   let labApi = null
+  let labProbed = false
 
   // Declared before the controller is created: its first render calls getContext synchronously,
   // and that closure reads this variable. A plain `const` here threw a TDZ ReferenceError.
@@ -218,6 +219,10 @@ function startApp() {
       }
     } else if (labApi) {
       labApi.rerender()
+      if (!labProbed) {
+        labProbed = true
+        labApi.refresh()
+      }
     }
   }
 

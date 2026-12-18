@@ -476,7 +476,7 @@ export function mountEvaluationLab(
       const meta = el('dl', 'kv small')
       meta.append(
         el('dt', null, 'Dataset'),
-        el('dd', avail?.available ? 'status-ok' : 'status-warn', avail?.available ? 'AVAILABLE' : 'DATASET UNAVAILABLE'),
+        el('dd', avail?.available ? 'status-ok' : 'status-warn', avail === undefined ? 'NOT CHECKED' : avail.available ? 'AVAILABLE' : 'DATASET UNAVAILABLE'),
         el('dt', null, 'Readiness'),
         el('dd', readiness.ready ? 'status-ok' : 'status-warn', readiness.statusLabel),
         el('dt', null, 'Execution mode'),
@@ -936,8 +936,8 @@ export function mountEvaluationLab(
     renderResultsSidebar()
   }
 
+  // Fixtures are probed on the first visit to the Lab (see main.js), not at startup.
   render()
-  probeFixtures()
 
   return {
     refresh: probeFixtures,
