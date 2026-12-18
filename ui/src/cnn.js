@@ -20,7 +20,7 @@ export const CNN_MODEL_LIFECYCLE = Object.freeze({
   ARCHITECTURE_IMPLEMENTED: 'Model architecture implemented',
   SYNTHETIC_SMOKE_TRAINED: 'Model trained on synthetic smoke data',
   REAL_WORLD_TRAINED: 'Real-world model trained',
-  REAL_WORLD_VALIDATED: 'Real-world model validated',
+  REAL_WORLD_VALIDATED: 'Evaluated on a held-out dataset test split (not field-validated)',
   UNAVAILABLE: 'Model unavailable (no verified structural defect dataset)',
 })
 

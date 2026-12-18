@@ -28,7 +28,13 @@ def client() -> TestClient:
     return TestClient(create_app())
 
 
-def test_health_endpoint_separates_backend_and_model_readiness(client: TestClient) -> None:
+def test_health_endpoint_separates_backend_and_model_readiness(client: TestClient, monkeypatch, tmp_path: Path) -> None:
+    from server.routes import health
+
+    missing = tmp_path / "absent" / "best.pt"
+    for module in (health, defect_service):
+        monkeypatch.setattr(module, "DEFAULT_CHECKPOINT_PATH", missing, raising=False)
+        monkeypatch.setattr(module, "DEFAULT_THRESHOLDS_PATH", missing.with_name("thresholds.json"), raising=False)
     res = client.get("/api/health")
     assert res.status_code == 200
     body = res.json()
@@ -39,7 +45,13 @@ def test_health_endpoint_separates_backend_and_model_readiness(client: TestClien
     assert body["execution_readiness"]["defect_cnn"] == "MODEL_UNAVAILABLE"
 
 
-def test_valid_image_upload_with_missing_checkpoint_returns_unknown(client: TestClient) -> None:
+def test_valid_image_upload_with_missing_checkpoint_returns_unknown(client: TestClient, monkeypatch, tmp_path: Path) -> None:
+    from server.routes import health
+
+    missing = tmp_path / "absent" / "best.pt"
+    for module in (health, defect_service):
+        monkeypatch.setattr(module, "DEFAULT_CHECKPOINT_PATH", missing, raising=False)
+        monkeypatch.setattr(module, "DEFAULT_THRESHOLDS_PATH", missing.with_name("thresholds.json"), raising=False)
     res = client.post(
         "/api/defects",
         files={"image": ("slab.png", _make_png_bytes(), "image/png")},
@@ -81,21 +93,24 @@ def test_oversized_image_rejected_with_413(client: TestClient) -> None:
 
 
 def test_synthetic_checkpoint_is_refused_for_production(tmp_path: Path) -> None:
-    from models.defect_cnn.model import build_model
+    from models.defect_cnn.model import DefectCNN
+    from models.defect_cnn.train import save_checkpoint
 
-    model = build_model(["crack", "spalling"], pretrained=False)
+    model = DefectCNN(num_classes=2, resolution=64)
     ckpt = tmp_path / "smoke.pt"
-    torch.save(
+    save_checkpoint(
+        str(ckpt),
+        model,
         {
-            "state_dict": model.state_dict(),
             "classes": ["crack", "spalling"],
             "resolution": 64,
+            "channels": list(model.channels),
+            "dropout": 0.3,
             "mean": [0.485, 0.456, 0.406],
             "std": [0.229, 0.224, 0.225],
             "synthetic_smoke": True,
-            "dataset_name": "synthetic-smoke",
+            "dataset_name": "SYNTHETIC_SMOKE (not scientific data)",
         },
-        ckpt,
     )
     res = defect_service.run_defect_inference(
         raw_bytes=_make_png_bytes(),

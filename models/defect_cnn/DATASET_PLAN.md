@@ -1,6 +1,8 @@
 # Dataset acquisition plan for the defect CNN (Phase 2B)
 
-Status: **awaiting approval. Nothing has been downloaded.**
+Status: **CODEBRIM approved and in use (18 Dec 2026).** Annotations inspected; see
+[`CODEBRIM_INSPECTION.md`](CODEBRIM_INSPECTION.md) for verified class names, counts and the
+range-request download method. SDNET2018 not downloaded.
 
 ## 1. CODEBRIM: verified facts
 

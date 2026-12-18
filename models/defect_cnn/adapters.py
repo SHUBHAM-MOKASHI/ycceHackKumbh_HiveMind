@@ -24,6 +24,7 @@ CANONICAL_CLASSES: Tuple[str, ...] = (
     "none",
     "crack",
     "spalling",
+    "efflorescence",
     "exposed_reinforcement",
     "corrosion",
     "other_unknown",

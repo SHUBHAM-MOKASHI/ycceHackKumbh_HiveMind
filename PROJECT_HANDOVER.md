@@ -506,3 +506,8 @@ python -m unittest discover -s models/defect_cnn/tests -p "test_*.py" -v
   - Restarted `reconstruction.dev_server:app` on port `8000` with `POST /api/reconstruction/scientific/acoustic/localize` active (`31 / 31` `pytest` pass).
   - Connected both **09 Site Reconstruction → Acoustic** tab (with 5 deterministic fixtures + waveform canvas + 3D sensor/cloud/ellipsoid overlay + route-target gate) and **02 Life Detection** (`Load detection fixture`) to `/api/reconstruction/scientific/acoustic/localize`, passing live browser checks at `1920×1080` and `1366×768` (`0` errors) and `115 / 115` frontend tests + `vite build` (`550 ms`).
   - Recovered `TEST_SEEDS` (`n = 900` knocks, `n = 300` decoys) benchmark in `EVAL_REPORT.md` & `ACOUSTIC_HANDOVER.md` (`3.33%` knock recall under heterogeneous velocity mismatch, `7.67%` decoy false-alarm rate, `100%` homogeneous control recall).
+
+- **Final Team Integration (`integration/sub-surface-final`, 2026-12-19T03:55+05:30):**
+  - Integrated CODEBRIM ingestion/grouped-split modules & `TRAINING_RESULTS.md` (`models/defect_cnn/codebrim*.py`), `ui/src/cnn.js` honest lifecycle label, and `server/tests/test_server.py` `BUG-01` fix (`9 / 9` `pytest` pass) from `origin/part-b-blueprint`.
+  - Unified backend startup in `server/app.py` (mounts `health`, `defects`, `reconstruction`, `scientific`, `stubs`, and static `ui/dist/` on `127.0.0.1:8000` — verified `200 OK` across all endpoints).
+  - `models/defect_cnn/tests`: `97 passed, 1 skipped`; `ui` tests: `115 / 115 passed`; `vite build`: `222 ms`.

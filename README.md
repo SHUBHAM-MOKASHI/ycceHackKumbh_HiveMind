@@ -12,10 +12,10 @@ SUB-SURFACE is an offline-first rescue decision-support platform combining:
 ## Quick Startup (Windows PowerShell)
 
 ```powershell
-# 1. Start the offline reconstruction + scientific + acoustic FastAPI backend (port 8000)
-C:\Users\Shubham\.venvs\subsurface-recon\Scripts\python.exe -m uvicorn reconstruction.dev_server:app --host 127.0.0.1 --port 8000
+# 1. Start the unified offline FastAPI backend (Health, Defect CNN, Photo-to-3D, Scientific LP/Shoring/Removal, Acoustic, Static UI)
+C:\Users\Shubham\.venvs\subsurface-recon\Scripts\python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
 
-# 2. In a second terminal, start the Vite frontend (port 5180, proxies /api -> 127.0.0.1:8000)
+# 2. (Optional dev mode) In a second terminal, start the Vite frontend (port 5180, proxies /api -> 127.0.0.1:8000)
 npm --prefix ui run dev -- --port 5180 --strictPort
 ```
 

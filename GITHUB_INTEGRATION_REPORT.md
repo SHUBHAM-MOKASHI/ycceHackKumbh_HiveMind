@@ -61,3 +61,15 @@ Open a GitHub Pull Request from `integration/sub-surface-final` → `main` for t
 - SciPy HiGHS rigid-block LP equilibrium, entry/return loads, route-structure, shoring evaluation, and Rapier3D removal/reassessment
 - Acoustic GCC-PHAT/TDOA localization + decoy rules + route-target gate
 - Full offline asset inventory (`OFFLINE_ASSETS.md`) and 115/115 frontend unit tests passing.
+
+
+---
+
+## 6. Final Team Integration Addendum (2026-12-19)
+
+- **Integrated from `origin/part-b-blueprint` (selective, preserving `feat/photo-to-3d` structural/Rapier/acoustic stack):**
+  - `models/defect_cnn/CODEBRIM_INSPECTION.md`, `DATASET_PLAN.md`, `TRAINING_RESULTS.md`, `adapters.py`, `codebrim.py`, `codebrim_groups.py`, `tests/test_codebrim.py`, `tests/test_codebrim_groups.py`.
+  - `ui/src/cnn.js` (`5ec11e7` lifecycle label fix) and `server/tests/test_server.py` (`BUG-01` `DefectCNN` fix → `9 / 9` passed).
+- **Unified Backend (`server/app.py`):** Mounted `reconstruction.router` and `reconstruction.scientific.router` inside `server.app:app` alongside `health`, `defects`, `stubs`, and `ui/dist/` static serving (`200 OK` verified on port `8000`).
+- **Tests:** `server/tests` `9/9` passed; `models/defect_cnn/tests` `97 passed, 1 skipped`; `ui` `115/115` passed; `vite build` `222 ms`.
+- **Remaining Blockers:** `models/defect_cnn/checkpoints/best.pt` (`0.4 MB` CODEBRIM checkpoint) is gitignored and not on this machine (`POST /api/defects` returns `UNKNOWN`); `part_b/` (PyBullet) intentionally left unmerged to preserve the verified Rapier3D/SciPy LP pipeline; LAN sync (`yjs`) remains deferred.

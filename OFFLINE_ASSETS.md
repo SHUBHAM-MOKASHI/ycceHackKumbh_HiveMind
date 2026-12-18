@@ -8,7 +8,7 @@ All runtime operations in SUB-SURFACE are strictly offline (zero external APIs, 
 |---|---|---|---|---|
 | **Depth Anything V2 Small (`depth-anything/Depth-Anything-V2-Small-hf`)** | `%USERPROFILE%\.cache\huggingface\hub\models--depth-anything--Depth-Anything-V2-Small-hf` | ~99 MB (`model.safetensors` + config) | Apache-2.0 (HuggingFace) | Pre-cached locally for offline CPU inference; excluded from Git due to size (document / bundle separately for clean machines). |
 | **Rapier3D WebAssembly (`@dimforge/rapier3d-compat@0.21.0`)** | `ui/node_modules/@dimforge/rapier3d-compat/` | ~2.3 MB | Apache-2.0 | Installed via `npm --prefix ui ci` (exact pinned version in `ui/package-lock.json`). |
-| **Custom Defect CNN Checkpoint (`best.pt`)** | `models/defect_cnn/checkpoints/best.pt` | — (missing) | — | **Missing:** No real-world verified structural defect checkpoint is included. `POST /api/defects` safely returns `UNKNOWN` without fabricating predictions. |
+| **Custom Defect CNN Checkpoint (`best.pt`)** | `models/defect_cnn/checkpoints/best.pt` | ~0.4 MB (`56017ec1...`) | CODEBRIM-trained (see `models/defect_cnn/TRAINING_RESULTS.md`) | **Missing in Git (gitignored):** Trained locally by CNN owner (`macro F1 = 0.560` on CODEBRIM test split); copy `best.pt`, `thresholds.json`, and `validation_record.json` into `models/defect_cnn/checkpoints/` when available. Without them, `POST /api/defects` safely returns `UNKNOWN`. |
 
 ## 2. Included Offline Demonstration & Benchmark Fixtures
 
