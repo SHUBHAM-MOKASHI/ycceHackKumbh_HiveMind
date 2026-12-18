@@ -40,6 +40,8 @@ import { renderRoutePanel } from './panels/route.js'
 import { renderOverviewPanel } from './panels/overview.js'
 import { renderCnnPanel } from './panels/cnn.js'
 import { normalizeCnnDefectResponse } from './cnn.js'
+// Rescue Mode (default) and Advanced Mode switch. Must load after the console markup exists.
+import './rescue/bootstrap.js'
 
 // Pointer movement above this (in CSS pixels) turns a press into a drag, not a click.
 const CLICK_TOLERANCE_PX = 4
@@ -156,6 +158,7 @@ function startApp() {
   let availableDatasets = 0
   let totalDatasets = 6
   let labApi = null
+  let labProbed = false
 
   // Declared before the controller is created: its first render calls getContext synchronously,
   // and that closure reads this variable. A plain `const` here threw a TDZ ReferenceError.
@@ -216,6 +219,10 @@ function startApp() {
       }
     } else if (labApi) {
       labApi.rerender()
+      if (!labProbed) {
+        labProbed = true
+        labApi.refresh()
+      }
     }
   }
 
