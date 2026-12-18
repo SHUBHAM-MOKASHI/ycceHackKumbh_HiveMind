@@ -20,10 +20,13 @@
         <span id="mode-badge" class="mode-badge" role="status">NOT EXECUTED</span>
         <span id="health-pill" class="health-pill" title="System health summary">HEALTH: CHECKING</span>
         <span class="review-badge">Engineer review required</span>
+        <button id="mode-switch" type="button" class="resc-btn resc-btn-ghost" aria-pressed="false">Advanced Mode</button>
       </div>
     </header>
 
-    <div id="app-shell" class="app-shell">
+    <section id="rescue-view" class="rescue-view" aria-label="Rescue Mode (default)" hidden></section>
+
+    <div id="app-shell" class="app-shell" hidden>
       <nav class="nav-rail" aria-label="Operations modules">
         <div class="nav-rail-header">
           <span class="nav-rail-title">Operations</span>

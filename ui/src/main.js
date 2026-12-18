@@ -40,6 +40,8 @@ import { renderRoutePanel } from './panels/route.js'
 import { renderOverviewPanel } from './panels/overview.js'
 import { renderCnnPanel } from './panels/cnn.js'
 import { normalizeCnnDefectResponse } from './cnn.js'
+// Rescue Mode (default) and Advanced Mode switch. Must load after the console markup exists.
+import './rescue/bootstrap.js'
 
 // Pointer movement above this (in CSS pixels) turns a press into a drag, not a click.
 const CLICK_TOLERANCE_PX = 4
