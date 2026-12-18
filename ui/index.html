@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SUB-SURFACE Rescue Decision Support Console</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-name">SUB-SURFACE</span>
+        <span class="brand-sub">Rescue Decision Support Console</span>
+      </div>
+      <div class="status">
+        <span class="mode-badge" role="status">SYNTHETIC DEMO MODE</span>
+        <span class="review-badge">Engineer review required</span>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Scene controls">
+        <section class="card">
+          <h2>Scene overview</h2>
+          <dl class="kv">
+            <dt>Data source</dt>
+            <dd id="scene-source">—</dd>
+            <dt>Blocks in scene</dt>
+            <dd id="count-total">—</dd>
+            <dt>Blocks displayed</dt>
+            <dd id="count-visible">—</dd>
+          </dl>
+        </section>
+
+        <section class="card">
+          <h2>Risk legend</h2>
+          <ul id="legend" class="legend" aria-label="Risk colour legend"></ul>
+          <p class="note">Demonstration categories only. Not a structural assessment.</p>
+        </section>
+
+        <section class="card">
+          <h2>View</h2>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-blocks" checked data-requires-webgl />
+            Show rubble blocks
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-transparent" data-requires-webgl />
+            Transparent blocks (30% opacity)
+          </label>
+          <button id="reset-camera" type="button" class="button" data-requires-webgl>Reset camera</button>
+        </section>
+      </aside>
+
+      <main class="viewport-wrap">
+        <div id="viewport" class="viewport" aria-label="3D rubble scene"></div>
+        <div class="hint" aria-hidden="true">
+          Left drag: orbit · Wheel: zoom · Right drag: pan · Click a block to select · Click empty space to clear
+        </div>
+      </main>
+
+      <aside class="sidebar" aria-label="Selected block">
+        <section class="card">
+          <h2>Selected block</h2>
+          <div id="block-panel"></div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      Synthetic demonstration data. Simulated decision support — not certified safety.
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
