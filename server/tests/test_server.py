@@ -119,11 +119,18 @@ def test_temp_files_are_cleaned_up_even_on_error() -> None:
     assert before == after
 
 
-def test_scientific_boundaries_return_not_implemented(client: TestClient) -> None:
-    for ep in ("/api/detect", "/api/structural", "/api/remove", "/api/shoring", "/api/route"):
-        res = client.post(ep, json={})
-        assert res.status_code == 501
-        assert res.json()["status"] == "NOT_COMPUTABLE"
+def test_part_a_boundary_returns_not_implemented(client: TestClient) -> None:
+    res = client.post("/api/detect", json={})
+    assert res.status_code == 501
+    assert res.json()["status"] == "NOT_COMPUTABLE"
+
+
+def test_part_b_endpoints_validate_and_reject_unknown_scenes(client: TestClient) -> None:
+    for ep in ("/api/structural", "/api/remove", "/api/shoring", "/api/route"):
+        assert client.post(ep, json={}).status_code == 422          # missing fields
+    res = client.post("/api/structural", json={"scene_id": "no-such-scene"})
+    assert res.status_code == 404
+    assert res.json()["status"] == "NOT_COMPUTABLE"
 
 
 def test_local_ui_dist_serving(client: TestClient) -> None:

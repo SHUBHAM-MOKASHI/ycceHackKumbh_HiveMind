@@ -26,21 +26,4 @@ def post_detect_boundary() -> JSONResponse:
     return _not_implemented("part_a acoustic/seismic localization")
 
 
-@router.post("/structural")
-def post_structural_boundary() -> JSONResponse:
-    return _not_implemented("part_b structural bearing capacity")
-
-
-@router.post("/remove")
-def post_remove_boundary() -> JSONResponse:
-    return _not_implemented("part_b keystone removal simulation")
-
-
-@router.post("/shoring")
-def post_shoring_boundary() -> JSONResponse:
-    return _not_implemented("part_b shoring recommendation")
-
-
-@router.post("/route")
-def post_route_boundary() -> JSONResponse:
-    return _not_implemented("routing extraction path planner")
+# /api/structural, /api/remove, /api/shoring and /api/route are implemented in routes/partb.py.

@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from server.config import BACKEND_VERSION, UI_DIST_DIR
 from server.routes.defects import router as defects_router
 from server.routes.health import router as health_router
+from server.routes.partb import router as partb_router
 from server.routes.stubs import router as stubs_router
 
 
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(defects_router)
+    app.include_router(partb_router)
     app.include_router(stubs_router)
 
     if UI_DIST_DIR.is_dir():
