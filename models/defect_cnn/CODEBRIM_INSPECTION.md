@@ -110,7 +110,33 @@ Most boxes are a small part of a large photograph. Classifying the whole image r
 ## 6. Known limitations and open risks
 
 - **Few background samples (49).** The `none` class will likely fall below `--min-positives` in validation and be excluded by `derive_label_space`, with the reason recorded. Per-class defect detection is unaffected.
-- **No bridge-level grouping.** Consecutive images may show the same defect from nearby viewpoints, and per-image grouping does not stop that. After the images arrive, check near-duplicates across splits (perceptual hash) and compare results with `--group-block`.
+- **No bridge-level grouping: confirmed leakage risk (see section 7).** The same surface appears in several images whose numbers are far apart, so neither per-image grouping nor `--group-block` keeps them together. Do not report held-out metrics from a per-image split as generalisation to unseen structures.
 - **Crop scale vs tiling.** Training crops are box-sized, while tiling inference scores fixed native-resolution tiles. The two see defects at different scales. Any tiling result must be measured, not assumed.
 - **Domain.** The photographs are bridge inspections, not collapsed rubble. Performance on rubble is unknown.
 - **Licence.** Non-commercial only. Trained checkpoints may be shared only under the same non-commercial terms.
+
+## 7. Full build and image checks (after downloading all annotated images)
+
+**Download integrity.** All 1,052 annotated images were fetched by HTTP range requests from the Zenodo zip. Each was checked against the CRC-32 and size in the zip's central directory: 1,052 / 1,052 match, 0 failures. Every XML has its image.
+
+**EXIF orientation.** 58 images carry an EXIF rotation tag (3, 6 or 8). Their XML sizes match the *raw* pixel dimensions, and boxes drawn in the raw frame land on visible defects in a 12-image visual check. The adapter therefore crops raw pixels and does not apply the EXIF rotation. These crops are stored sideways or upside down, which is harmless for classification.
+
+**Size mismatches (excluded).** 10 images are 6000x4000 files whose XML says 4608x3456 (another aspect ratio: 3:2 vs 4:3). Boxes drawn as written or rescaled to the file size do not clearly land on defects in a visual check, so the XML may describe a different photo. The adapter fails on these by default. With `--skip-size-mismatch` it excludes them and lists each one in the report. 6 of the 10 have boxes (7 boxes in total); the excluded images are numbered between 197 and 297.
+
+**Build** (`--max-side 512 --skip-size-mismatch`, margin 0.1, min side 32, difficult kept). Output is in `D:\datasets\codebrim` (outside the repo):
+
+| Count | Value |
+|---|---|
+| XML files | 1,052 |
+| Images used | 1,018 (28 XMLs without boxes, 6 excluded for size mismatch) |
+| Boxes | 5,226 (5,233 minus 7 excluded) |
+| Crops written | 5,222 (3 boxes with no flag, 1 box too small) |
+| Positives | crack 2,498 · spalling 1,888 · corrosion 1,547 · exposed_reinforcement 1,500 · efflorescence 826 · none 49 |
+
+**Near-duplicate check.** For each image, a 32x32 grayscale correlation and a 64-bit difference hash were computed:
+
+- An image's nearest neighbour is within 1 image number for only 0.1 % of images, and within 10 numbers for 4.4 %. **Image numbers are not shot order.**
+- Of 62 pairs with correlation >= 0.9, `--group-block` 5 / 10 / 20 / 50 would still split 98 / 98 / 92 / 77 % across groups.
+- Looking at the top pairs: several are the same surface photographed twice (for example 975/995, 967/975, 216/238, 512/536). Others are only similar-looking plain concrete (for example 471/703, 452/679). Whole-image correlation alone is too crude to define groups.
+
+**Consequence.** A per-image split leaks same-surface views between train and test, so scores on such a test set will likely be optimistic. Grouping needs a stronger same-scene test (for example local-feature matching) or an external split. No training has been run.

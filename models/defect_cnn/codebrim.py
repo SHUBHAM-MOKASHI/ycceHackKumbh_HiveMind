@@ -190,6 +190,7 @@ def codebrim_manifest(
     group_block: int = 1,
     max_side_px: Optional[int] = None,
     allow_missing_images: bool = False,
+    skip_size_mismatch: bool = False,
     jpeg_quality: int = 95,
 ) -> dict:
     """Write one crop per usable box and a manifest for data.py.
@@ -211,6 +212,7 @@ def codebrim_manifest(
 
     stats: Counter = Counter()
     missing: List[str] = []
+    size_mismatch: List[dict] = []
     rows: List[dict] = []
     meta: List[dict] = []
     for xml_name in xml_files:
@@ -228,6 +230,13 @@ def codebrim_manifest(
         with Image.open(image_path) as image:
             image.load()
             if image.size != (annotation.width, annotation.height):
+                if skip_size_mismatch:
+                    # Boxes cannot be placed reliably: the XML may describe another photo.
+                    # Excluded and listed, never rescaled by guesswork.
+                    size_mismatch.append({"image": annotation.filename, "file_size": list(image.size),
+                                          "xml_size": [annotation.width, annotation.height],
+                                          "boxes": len(annotation.boxes)})
+                    continue
                 raise AdapterError(
                     f"{annotation.filename}: file is {image.size[0]}x{image.size[1]}, "
                     f"XML says {annotation.width}x{annotation.height}"
@@ -297,6 +306,7 @@ def codebrim_manifest(
             "group_block": group_block,
             "max_side_px": max_side_px,
             "jpeg_quality": jpeg_quality,
+            "skip_size_mismatch": skip_size_mismatch,
         },
         "counts": dict(stats),
         "missing_images": len(missing),
@@ -306,6 +316,9 @@ def codebrim_manifest(
         "manifest": info["manifest"],
         "crops_meta": os.path.abspath(meta_path),
         "partial_build": bool(missing),
+        "size_mismatch_excluded_images": len(size_mismatch),
+        "size_mismatch_excluded_boxes": sum(m["boxes"] for m in size_mismatch),
+        "size_mismatch_excluded": size_mismatch,
     }
     with open(os.path.splitext(manifest_path)[0] + "_report.json", "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
@@ -393,6 +406,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--group-block", type=int, default=1)
     parser.add_argument("--max-side", type=int, default=None)
     parser.add_argument("--allow-missing-images", action="store_true")
+    parser.add_argument("--skip-size-mismatch", action="store_true",
+                        help="exclude (and list) images whose pixel size differs from the XML instead of failing")
     args = parser.parse_args(argv)
     report = codebrim_manifest(
         args.root,
@@ -404,6 +419,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         group_block=args.group_block,
         max_side_px=args.max_side,
         allow_missing_images=args.allow_missing_images,
+        skip_size_mismatch=args.skip_size_mismatch,
     )
     print(json.dumps(report, indent=2))
     return 0

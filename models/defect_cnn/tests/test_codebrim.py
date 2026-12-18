@@ -147,6 +147,16 @@ class TestManifest(CodebrimFixture):
         with self.assertRaises(AdapterError):
             self.build()
 
+    def test_image_size_mismatch_excluded_and_listed_when_opted_in(self):
+        self.add(1, [{"box": (10, 10, 110, 110), "flags": {"Crack": 1}}])
+        self.add(2, [{"box": (10, 10, 110, 110), "flags": {"Crack": 1}},
+                     {"box": (20, 20, 90, 90), "flags": {"Spallation": 1}}], image_size=(300, 400))
+        report = self.build(skip_size_mismatch=True)
+        self.assertEqual(report["size_mismatch_excluded_images"], 1)
+        self.assertEqual(report["size_mismatch_excluded_boxes"], 2)
+        self.assertEqual(report["size_mismatch_excluded"][0]["file_size"], [300, 400])
+        self.assertEqual(report["counts"]["crops_written"], 1)  # only the consistent image's box
+
     def test_difficult_exclusion(self):
         self.add(1, [
             {"box": (10, 10, 110, 110), "flags": {"Crack": 1}, "difficult": 1},
