@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-// Exact colours from ISH.md §3. Used for synthetic demonstration categories only.
+// Exact colours from ISH.md §3. Used for structural/demonstration risk categories.
 export const RISK_COLOURS = {
   RED: '#d62828',
   AMBER: '#f6aa1c',
@@ -10,6 +10,10 @@ export const RISK_COLOURS = {
 
 export const TRANSPARENT_OPACITY = 0.3
 const OUTLINE_COLOUR = '#ffffff'
+
+function getBlockRisk(block) {
+  return block.risk ?? block.demoRisk ?? 'UNKNOWN'
+}
 
 function validateBlock(block) {
   if (typeof block.id !== 'string' || block.id.length === 0) {
@@ -24,8 +28,9 @@ function validateBlock(block) {
   if (!Array.isArray(block.quat) || block.quat.length !== 4) {
     throw new Error(`Block ${block.id}: quat must be [x, y, z, w]`)
   }
-  if (!Object.hasOwn(RISK_COLOURS, block.demoRisk)) {
-    throw new Error(`Block ${block.id}: unknown demoRisk "${block.demoRisk}"`)
+  const risk = getBlockRisk(block)
+  if (!Object.hasOwn(RISK_COLOURS, risk)) {
+    throw new Error(`Block ${block.id}: unknown risk "${risk}"`)
   }
 }
 
@@ -42,8 +47,8 @@ export function ndcFromEvent(event, element) {
 }
 
 /**
- * Builds one mesh per block and owns selection, outline, visibility, transparency and picking.
- * Block data is read-only here; the demonstration data lives in demo-scene.js.
+ * Builds one mesh per block and owns selection, outline, visibility, transparency,
+ * picking, removal fade, pose animation, recolouring, and scene reset.
  */
 export function createBlockSet(scene, blockData) {
   const materials = {}
@@ -55,19 +60,32 @@ export function createBlockSet(scene, blockData) {
     })
   }
 
+  let globalVisible = true
+  let globalTransparent = false
+
   const entries = new Map()
   for (const block of blockData) {
     validateBlock(block)
     if (entries.has(block.id)) {
       throw new Error(`Duplicate block id ${block.id}`)
     }
+    const initialRisk = getBlockRisk(block)
     const geometry = new THREE.BoxGeometry(...block.dims)
-    const mesh = new THREE.Mesh(geometry, materials[block.demoRisk])
+    const mesh = new THREE.Mesh(geometry, materials[initialRisk])
     mesh.position.set(...block.pos)
     mesh.quaternion.set(...block.quat) // THREE.Quaternion.set takes x, y, z, w
     mesh.userData.id = block.id
     scene.add(mesh)
-    entries.set(block.id, { block, mesh })
+    entries.set(block.id, {
+      block: { ...block },
+      mesh,
+      initialPos: [...block.pos],
+      initialQuat: [...block.quat],
+      initialRisk,
+      currentRisk: initialRisk,
+      fadeMaterial: null,
+      removed: false,
+    })
   }
 
   const raycaster = new THREE.Raycaster()
@@ -97,18 +115,87 @@ export function createBlockSet(scene, blockData) {
   }
 
   function setVisible(visible) {
-    for (const { mesh } of entries.values()) {
-      mesh.visible = visible
+    globalVisible = visible
+    for (const entry of entries.values()) {
+      entry.mesh.visible = visible && !entry.removed
     }
     if (!visible) select(null)
   }
 
   function setTransparent(transparent) {
+    globalTransparent = transparent
     for (const material of Object.values(materials)) {
       material.transparent = transparent
       material.opacity = transparent ? TRANSPARENT_OPACITY : 1
       material.depthWrite = !transparent
       material.needsUpdate = true
+    }
+  }
+
+  /** Sets fade opacity (0..1) on a single block without altering other blocks. */
+  function setBlockOpacity(id, opacity) {
+    const entry = entries.get(id)
+    if (!entry) return
+    const clamped = Math.max(0, Math.min(1, opacity))
+    if (clamped <= 0) {
+      entry.removed = true
+      entry.mesh.visible = false
+      if (selectedId === id) select(null)
+      return
+    }
+    entry.removed = false
+    entry.mesh.visible = globalVisible
+    if (!entry.fadeMaterial) {
+      entry.fadeMaterial = materials[entry.currentRisk].clone()
+      entry.mesh.material = entry.fadeMaterial
+    }
+    entry.fadeMaterial.transparent = clamped < 1 || globalTransparent
+    entry.fadeMaterial.opacity = globalTransparent ? Math.min(clamped, TRANSPARENT_OPACITY) : clamped
+    entry.fadeMaterial.depthWrite = !(clamped < 1 || globalTransparent)
+    entry.fadeMaterial.needsUpdate = true
+  }
+
+  /** Applies interpolated poses (Map<id, {pos, quat}>) to existing meshes without recreation. */
+  function applyPoses(poses) {
+    if (!poses) return
+    for (const [id, pose] of poses.entries()) {
+      const entry = entries.get(id)
+      if (!entry || entry.removed) continue
+      entry.mesh.position.set(pose.pos[0], pose.pos[1], pose.pos[2])
+      entry.mesh.quaternion.set(pose.quat[0], pose.quat[1], pose.quat[2], pose.quat[3])
+    }
+  }
+
+  /** Applies updated structural risk classifications (Map<id, risk>) to meshes. */
+  function applyRisks(riskMap) {
+    if (!riskMap) return
+    for (const [id, risk] of riskMap.entries()) {
+      const entry = entries.get(id)
+      if (!entry || !Object.hasOwn(RISK_COLOURS, risk)) continue
+      entry.currentRisk = risk
+      entry.block.risk = risk
+      if (entry.fadeMaterial) {
+        entry.fadeMaterial.color.set(RISK_COLOURS[risk])
+      } else {
+        entry.mesh.material = materials[risk]
+      }
+    }
+  }
+
+  /** Restores all blocks to their original positions, orientations, visibility, and risk colours. */
+  function resetAll() {
+    for (const entry of entries.values()) {
+      entry.removed = false
+      entry.currentRisk = entry.initialRisk
+      if (entry.block.risk !== undefined) entry.block.risk = entry.initialRisk
+      if (entry.fadeMaterial) {
+        entry.fadeMaterial.dispose()
+        entry.fadeMaterial = null
+      }
+      entry.mesh.material = materials[entry.initialRisk]
+      entry.mesh.position.set(...entry.initialPos)
+      entry.mesh.quaternion.set(...entry.initialQuat)
+      entry.mesh.visible = globalVisible
     }
   }
 
@@ -123,7 +210,7 @@ export function createBlockSet(scene, blockData) {
   }
 
   function getSelectedBlock() {
-    return selectedId === null ? null : entries.get(selectedId).block
+    return selectedId === null ? null : { ...entries.get(selectedId).block, risk: entries.get(selectedId).currentRisk }
   }
 
   function visibleCount() {
@@ -137,9 +224,10 @@ export function createBlockSet(scene, blockData) {
   function dispose() {
     clearOutline()
     selectedId = null
-    for (const { mesh } of entries.values()) {
-      scene.remove(mesh)
-      mesh.geometry.dispose()
+    for (const entry of entries.values()) {
+      scene.remove(entry.mesh)
+      entry.mesh.geometry.dispose()
+      if (entry.fadeMaterial) entry.fadeMaterial.dispose()
     }
     entries.clear()
     for (const material of Object.values(materials)) {
@@ -152,6 +240,10 @@ export function createBlockSet(scene, blockData) {
     pick,
     setVisible,
     setTransparent,
+    setBlockOpacity,
+    applyPoses,
+    applyRisks,
+    resetAll,
     getSelectedBlock,
     visibleCount,
     count: entries.size,

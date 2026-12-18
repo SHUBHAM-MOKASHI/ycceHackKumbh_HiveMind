@@ -12,13 +12,18 @@
         <span class="brand-name">SUB-SURFACE</span>
         <span class="brand-sub">Rescue Decision Support Console</span>
       </div>
+      <nav class="nav-tabs" aria-label="Primary views">
+        <button id="nav-console" type="button" class="nav-tab active" aria-pressed="true">3D Console</button>
+        <button id="nav-lab" type="button" class="nav-tab" aria-pressed="false">Test &amp; Evaluation Lab</button>
+      </nav>
       <div class="status">
-        <span class="mode-badge" role="status">SYNTHETIC DEMO MODE</span>
+        <span id="netcheck-badge" class="netcheck-badge netcheck-unknown" role="status">CHECKING NETWORK STATUS</span>
+        <span id="mode-badge" class="mode-badge" role="status">FIXTURE REPLAY</span>
         <span class="review-badge">Engineer review required</span>
       </div>
     </header>
 
-    <div class="workspace">
+    <div id="console-view" class="workspace">
       <aside class="sidebar" aria-label="Scene controls">
         <section class="card">
           <h2>Scene overview</h2>
@@ -48,7 +53,32 @@
             <input type="checkbox" id="toggle-transparent" data-requires-webgl />
             Transparent blocks (30% opacity)
           </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-sensors" checked data-requires-webgl />
+            Show sensors
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-cloud" checked data-requires-webgl />
+            Show source &amp; cloud
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-forces" checked data-requires-webgl />
+            Show force vectors
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-shoring" checked data-requires-webgl />
+            Show shoring props
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-route" checked data-requires-webgl />
+            Show extraction route
+          </label>
           <button id="reset-camera" type="button" class="button" data-requires-webgl>Reset camera</button>
+        </section>
+
+        <section class="card">
+          <h2>System health</h2>
+          <div id="health-panel"></div>
         </section>
       </aside>
 
@@ -59,13 +89,31 @@
         </div>
       </main>
 
-      <aside class="sidebar" aria-label="Selected block">
+      <aside class="sidebar" aria-label="Selected block and detection">
         <section class="card">
           <h2>Selected block</h2>
           <div id="block-panel"></div>
         </section>
+        <section class="card">
+          <h2>Structural analysis &amp; shoring</h2>
+          <div id="structural-panel"></div>
+        </section>
+        <section class="card">
+          <h2>Extraction route</h2>
+          <div id="route-panel"></div>
+        </section>
+        <section class="card">
+          <h2>Source detection</h2>
+          <div id="detection-panel"></div>
+        </section>
+        <section class="card">
+          <h2>Waveforms</h2>
+          <div id="waveform-panel"></div>
+        </section>
       </aside>
     </div>
+
+    <section id="lab-view" class="lab-view" aria-label="Offline Test and Evaluation Lab" hidden></section>
 
     <footer class="footer">
       Synthetic demonstration data. Simulated decision support — not certified safety.
