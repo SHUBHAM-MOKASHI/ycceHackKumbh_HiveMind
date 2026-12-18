@@ -40,7 +40,10 @@ def analyze(
 ) -> Tuple[dict, VoxelGrid]:
     grid, grid_info = build_grid(scene, voxel)
     obs = observe(grid, observation, stations)
-    result = extract(grid, rescuer_radius_m=rescuer_radius_m, min_cavity_m3=min_cavity_m3)
+    result = extract(grid, rescuer_radius_m=rescuer_radius_m, min_cavity_m3=min_cavity_m3, keep_masks=True)
+    from part_b.voids.access import annotate
+
+    annotate(grid, result, rescuer_radius_m)       # opening depth + accessible region (M8)
     evaluation = evaluate(scene, grid, result) if with_truth else None
     voids = {
         "schema_version": VOIDS_SCHEMA_VERSION,
@@ -56,6 +59,8 @@ def analyze(
             f"cavities smaller than {min_cavity_m3} m3 are dropped and counted",
             "cavity = non-solid space with solid directly above (overhead cover)",
             "voxel occupied if its centre lies inside a block",
+            "opening depth_m = reachable crawl depth inside the cavity at the rescuer radius; "
+            "straight_depth_m = line of sight along the inward normal; +/- one voxel",
         ],
         "evaluation": evaluation,
         "provenance": {"tag": "LIVE" if observation != "full_geometry" else "SYNTHETIC-BENCH",

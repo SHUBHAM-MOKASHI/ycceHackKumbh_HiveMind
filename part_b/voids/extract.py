@@ -70,7 +70,8 @@ def _in_plane_extents(points: np.ndarray, normal: np.ndarray, voxel: float) -> D
     return {"width_m": float(ext[0]), "height_m": float(ext[1]), "axes": "horizontal opening: principal extents"}
 
 
-def extract(grid: VoxelGrid, rescuer_radius_m: float = 0.30, min_cavity_m3: float = 0.02) -> dict:
+def extract(grid: VoxelGrid, rescuer_radius_m: float = 0.30, min_cavity_m3: float = 0.02,
+            keep_masks: bool = False) -> dict:
     v3 = grid.voxel ** 3
     nonsolid = ~grid.occupied
     covered = covered_mask(grid.occupied)
@@ -82,6 +83,7 @@ def extract(grid: VoxelGrid, rescuer_radius_m: float = 0.30, min_cavity_m3: floa
 
     cavities: List[dict] = []
     openings: List[dict] = []
+    opening_voxels: Dict[str, np.ndarray] = {}
     dropped = 0
     sizes = ndimage.sum_labels(np.ones_like(labels), labels, index=np.arange(1, n + 1)) if n else []
     for label_id, size in zip(range(1, n + 1), sizes):
@@ -119,6 +121,8 @@ def extract(grid: VoxelGrid, rescuer_radius_m: float = 0.30, min_cavity_m3: floa
                     status = "UNCERTAIN"
                 else:
                     status = "TOO_NARROW"
+                if keep_masks:
+                    opening_voxels[f"{cid}_o{len(cavity_openings)}"] = np.argwhere(pmask)
                 cavity_openings.append({
                     "id": f"{cid}_o{len(cavity_openings)}",
                     "cavity": cid,
@@ -166,4 +170,5 @@ def extract(grid: VoxelGrid, rescuer_radius_m: float = 0.30, min_cavity_m3: floa
         "rescuer_radius_m": rescuer_radius_m,
         "_masks": centers_cache,
         "_labels": labels,
+        "_opening_voxels": opening_voxels,
     }

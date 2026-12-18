@@ -175,8 +175,23 @@ export function renderScenePanel(
     row('Removal threshold', `${(keystones.test?.threshold_m ?? 0.05) * 100} cm net displacement`)
   }
   if (voids) {
-    row('Cavities', (voids.cavities || []).length)
-    row('Openings', (voids.openings || []).map((o) => `${o.id} (${o.status})`).join(', ') || 'none')
+    const pct = (f) => (typeof f === 'number' ? `${Math.round(f * 100)} %` : '—')
+    const m = (v) => (typeof v === 'number' ? `${v.toFixed(1)} m` : '—')
+    row(
+      'Cavities',
+      (voids.cavities || [])
+        .map((c) => `${c.id}: ${c.volume_m3?.toFixed(1)} m³, accessible ${pct(c.accessible_fraction)} (${c.access_status ?? '—'})`)
+        .join(' · ') || 'none',
+    )
+    row(
+      'Openings',
+      (voids.openings || [])
+        .map((o) =>
+          `${o.id} (${o.status}${o.enterable === false ? ', not enterable' : ''}; crawl depth ${m(o.reachable_depth_m)}` +
+          `${o.open_through ? ', open through' : `, line of sight ${m(o.straight_depth_m)}`})`,
+        )
+        .join(' · ') || 'none',
+    )
     row('Observation', voids.observation?.method ?? '—')
   }
   root.append(dl)
