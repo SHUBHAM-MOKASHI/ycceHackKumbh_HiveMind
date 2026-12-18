@@ -81,21 +81,25 @@ def test_oversized_image_rejected_with_413(client: TestClient) -> None:
 
 
 def test_synthetic_checkpoint_is_refused_for_production(tmp_path: Path) -> None:
-    from models.defect_cnn.model import build_model
+    # Checkpoint in the format written by models.defect_cnn.train (model_state + meta).
+    from models.defect_cnn.model import DefectCNN
+    from models.defect_cnn.train import save_checkpoint
 
-    model = build_model(["crack", "spalling"], pretrained=False)
+    model = DefectCNN(num_classes=2, resolution=64)
     ckpt = tmp_path / "smoke.pt"
-    torch.save(
+    save_checkpoint(
+        str(ckpt),
+        model,
         {
-            "state_dict": model.state_dict(),
             "classes": ["crack", "spalling"],
             "resolution": 64,
+            "channels": list(model.channels),
+            "dropout": 0.3,
             "mean": [0.485, 0.456, 0.406],
             "std": [0.229, 0.224, 0.225],
             "synthetic_smoke": True,
-            "dataset_name": "synthetic-smoke",
+            "dataset_name": "SYNTHETIC_SMOKE (not scientific data)",
         },
-        ckpt,
     )
     res = defect_service.run_defect_inference(
         raw_bytes=_make_png_bytes(),
