@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# trained checkpoints and run outputs are not committed
+checkpoints/
+runs/
+*.pt

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SUB-SURFACE — Offline Rescue Operations Console</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-name">SUB-SURFACE</span>
+          <span class="brand-sub">Rescue Decision Support</span>
+        </div>
+        <span id="scene-source" class="scene-pill" title="Active rubble scene">—</span>
+      </div>
+      <div class="status">
+        <span id="netcheck-badge" class="netcheck-badge netcheck-unknown" role="status">CHECKING NETWORK STATUS</span>
+        <span id="mode-badge" class="mode-badge" role="status">NOT EXECUTED</span>
+        <span id="health-pill" class="health-pill" title="System health summary">HEALTH: CHECKING</span>
+        <span class="review-badge">Engineer review required</span>
+      </div>
+    </header>
+
+    <div id="app-shell" class="app-shell">
+      <nav class="nav-rail" aria-label="Operations modules">
+        <div class="nav-rail-header">
+          <span class="nav-rail-title">Operations</span>
+          <button id="toggle-nav" type="button" class="vp-btn" aria-label="Toggle navigation sidebar" title="Collapse/expand sidebar">⇄</button>
+        </div>
+        <div class="nav-list" role="tablist" aria-orientation="vertical">
+          <button type="button" class="nav-item active" data-module="overview" role="tab" aria-selected="true">
+            <span class="nav-code">01</span><span class="nav-label">Mission Overview</span>
+          </button>
+          <button type="button" class="nav-item" data-module="detection" role="tab" aria-selected="false">
+            <span class="nav-code">02</span><span class="nav-label">Life Detection</span>
+          </button>
+          <button type="button" class="nav-item" data-module="mapping" role="tab" aria-selected="false">
+            <span class="nav-code">03</span><span class="nav-label">Site Mapping</span>
+          </button>
+          <button type="button" class="nav-item" data-module="structural" role="tab" aria-selected="false">
+            <span class="nav-code">04</span><span class="nav-label">Structural Analysis</span>
+          </button>
+          <button type="button" class="nav-item" data-module="routing" role="tab" aria-selected="false">
+            <span class="nav-code">05</span><span class="nav-label">Rescue Route Planner</span>
+          </button>
+          <button type="button" class="nav-item" data-module="shoring" role="tab" aria-selected="false">
+            <span class="nav-code">06</span><span class="nav-label">Shoring Simulation</span>
+          </button>
+          <button type="button" class="nav-item" data-module="lab" role="tab" aria-selected="false">
+            <span class="nav-code">07</span><span class="nav-label">Evaluation Lab</span>
+          </button>
+          <button type="button" class="nav-item" data-module="reports" role="tab" aria-selected="false">
+            <span class="nav-code">08</span><span class="nav-label">Reports &amp; Settings</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="main-area">
+        <div id="console-view" class="workspace">
+          <main id="viewport-wrap" class="viewport-wrap">
+            <div id="viewport" class="viewport" aria-label="3D rubble scene"></div>
+            <div class="viewport-toolbar" aria-label="Camera views">
+              <button id="cam-top" type="button" class="vp-btn" data-requires-webgl title="Top-down view">Top</button>
+              <button id="cam-front" type="button" class="vp-btn" data-requires-webgl title="Front view">Front</button>
+              <button id="cam-side" type="button" class="vp-btn" data-requires-webgl title="Side view">Side</button>
+              <button id="reset-camera" type="button" class="vp-btn" data-requires-webgl title="Reset camera">Reset</button>
+              <button id="cam-fullscreen" type="button" class="vp-btn" title="Toggle fullscreen">Fullscreen</button>
+            </div>
+            <aside class="viewport-legend" aria-label="Risk legend">
+              <h2>Risk legend</h2>
+              <ul id="legend" class="legend"></ul>
+            </aside>
+            <div class="hint" aria-hidden="true">
+              Left drag: orbit · Wheel: zoom · Right drag: pan · Click block: inspect
+            </div>
+          </main>
+
+          <aside class="inspector" aria-label="Context inspection panel">
+            <div id="mod-overview" class="module-panel">
+              <section class="card">
+                <h2>Mission Overview</h2>
+                <div id="overview-panel"></div>
+              </section>
+            </div>
+
+            <div id="mod-detection" class="module-panel" hidden>
+              <section class="card">
+                <h2>Life Detection</h2>
+                <div id="detection-panel"></div>
+              </section>
+            </div>
+
+            <div id="mod-mapping" class="module-panel" hidden>
+              <section class="card">
+                <h2>Site Mapping &amp; Layers</h2>
+                <dl class="kv small">
+                  <dt>Blocks in scene</dt>
+                  <dd id="count-total">—</dd>
+                  <dt>Blocks displayed</dt>
+                  <dd id="count-visible">—</dd>
+                </dl>
+                <h3>3D Layer Visibility</h3>
+                <label class="toggle"><input type="checkbox" id="toggle-blocks" checked data-requires-webgl /> Rubble blocks</label>
+                <label class="toggle"><input type="checkbox" id="toggle-transparent" data-requires-webgl /> Transparent blocks (30%)</label>
+                <label class="toggle"><input type="checkbox" id="toggle-sensors" checked data-requires-webgl /> Sensor markers</label>
+                <label class="toggle"><input type="checkbox" id="toggle-cloud" checked data-requires-webgl /> Source &amp; likelihood cloud</label>
+                <label class="toggle"><input type="checkbox" id="toggle-forces" checked data-requires-webgl /> Force vectors</label>
+                <label class="toggle"><input type="checkbox" id="toggle-shoring" checked data-requires-webgl /> Shoring supports</label>
+                <label class="toggle"><input type="checkbox" id="toggle-route" checked data-requires-webgl /> Candidate extraction route</label>
+              </section>
+            </div>
+
+            <div id="mod-structural" class="module-panel" hidden>
+              <section class="card">
+                <h2>Selected Block &amp; Removal</h2>
+                <div id="block-panel"></div>
+              </section>
+              <section class="card">
+                <h2>CNN Concrete Defect Inspection</h2>
+                <div id="cnn-panel"></div>
+              </section>
+            </div>
+
+            <div id="mod-routing" class="module-panel" hidden>
+              <section class="card">
+                <h2>Rescue Route Planner</h2>
+                <div id="route-panel"></div>
+              </section>
+            </div>
+
+            <div id="mod-shoring" class="module-panel" hidden>
+              <section class="card">
+                <h2>Structural Analysis &amp; Shoring</h2>
+                <div id="structural-panel"></div>
+              </section>
+            </div>
+
+            <div id="mod-reports" class="module-panel" hidden>
+              <section class="card">
+                <h2>System Health &amp; Offline Status</h2>
+                <div id="health-panel"></div>
+              </section>
+              <section class="card">
+                <h2>Reports &amp; Settings</h2>
+                <p class="small muted">Export evaluation runs from the Evaluation Lab, or toggle <code>?mock=1</code> for fixture replay mode.</p>
+                <button id="open-lab-from-reports" type="button" class="button">Open Evaluation Lab Exports</button>
+              </section>
+            </div>
+          </aside>
+        </div>
+
+        <section id="lab-view" class="lab-view" aria-label="Evaluation Lab" hidden></section>
+
+        <section id="bottom-drawer" class="bottom-drawer collapsed" aria-label="Analysis drawer">
+          <div class="bottom-drawer-bar">
+            <span class="small muted">Waveforms &amp; Diagnostic Drawer</span>
+            <button id="toggle-drawer" type="button" class="vp-btn">Expand Drawer</button>
+          </div>
+          <div class="bottom-drawer-content">
+            <div class="card">
+              <h2>Waveforms</h2>
+              <div id="waveform-panel"></div>
+            </div>
+            <div class="card">
+              <h2>Selected Block Quick Summary</h2>
+              <p id="drawer-block-summary" class="small muted">No block selected.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="footer">
+      SUB-SURFACE Offline Decision Support — Simulated outputs require engineer review. Never certified safety.
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

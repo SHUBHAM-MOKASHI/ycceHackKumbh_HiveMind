@@ -4,7 +4,7 @@
 presentation work. You never need the real Python modules to start: build everything against
 `fixtures/*.json` and the API stubs, then switch to the live API when it is ready.
 
-**Read first:** [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) §4 (the JSON shapes you
+**Read first:** [IMPLEMENTATION_PLAN_v3.md](docs/IMPLEMENTATION_PLAN_v3.md) §4 (the JSON shapes you
 render) and §9 (the stage test, which is mostly your screen).
 
 **You own:** `ui/`, `sync/`, `README.md`, doc tidy-ups, demo script, PPT.
@@ -55,7 +55,7 @@ The sections below are the reference for each queue item.
 - `README.md` links `docs/PLAN.md`, which does not exist. Move `PLAN.md` → `docs/PLAN.md`.
 - Rename `SUBSURFACE_IMPLEMENTATION_PLAN (1).md` → `docs/IMPLEMENTATION_PLAN_v3.md` (no spaces).
 - Add `docs/MODULE_REPO_MAP.md` (the file shared in chat).
-- In README add links to `docs/IMPLEMENTATION_PLAN.md` and the three team files.
+- In README add links to `docs/IMPLEMENTATION_PLAN_v3.md` and the three team files.
 
 ## 1. Setup
 
