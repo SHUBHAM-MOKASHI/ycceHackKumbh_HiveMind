@@ -165,3 +165,24 @@ class TestShoringRecommend(unittest.TestCase):
         self.assertTrue(all(p["simulation_safe"] for p in left))
         self.assertTrue(all(p["simulation_max_displacement_m"] <= 0.05 for p in left))
         self.assertTrue(any(row["lp_sim_agree"] is False for row in r["simulation_checks"]))  # disagreement reported
+
+    def test_central_support_needs_props_under_both_slabs(self):
+        # A-frame: removing support_center drops both slabs; props under one slab cannot hold it.
+        from part_b.capacity.shoring import recommend
+        from part_b.physics import client
+        from part_b.scenes import registry
+
+        if not client.available():
+            self.skipTest("physics env not installed")
+        s = client.run_job({"op": "settle", "scene": registry.generate("a_frame", {}, 0)})
+        ks = {"blocks": [{"removed_block_id": "support_center", "label": "KEYSTONE",
+                          "moved_blocks": ["slab_left", "slab_right"], "risk": "RED"}]}
+        r = recommend(s, LoadCase("slab_left"), keystones=ks, run_job=client.run_job, sim_top_k=3)
+        self.assertEqual(len(r["cross_block_checks"]), 1)
+        chk = r["cross_block_checks"][0]
+        self.assertEqual(chk["keystone"], "support_center")
+        self.assertEqual({p["block_id"] for p in r["props"]}, {"slab_left", "slab_right"})
+        row = next(x for x in r["removal_check"] if x["removed_block_id"] == "support_center")
+        self.assertEqual(row["label_without"], "KEYSTONE")
+        self.assertLess(row["with_props_m"], row["without_props_m"] / 5)   # simulated, not asserted safe by fiat
+        self.assertTrue(all(p["combined_for"] == "support_center" for p in r["props"]))

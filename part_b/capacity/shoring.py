@@ -80,17 +80,70 @@ def recommend(scene: dict, lc: LoadCase, keystones: Optional[dict] = None, mu: f
         cs = sorted([c for c in scored if c["block_id"] == blk], key=final_key, reverse=True)
         if cs:
             chosen_cfgs.append(cs[0])
+
+    # cross-block pairs: a keystone that moves several blocks (e.g. a central support under two
+    # slabs) is often not held by props under one block; try one prop under each of two blocks.
+    combined_checks = []
+    for r in reds:
+        k = r["removed_block_id"]
+        blks = [b for b in r["moved_blocks"] if b in by_block][:2]
+        if len(blks) < 2 or any(c.get("sim_safe") and any(x["removed_block_id"] == k for x in c["sim"])
+                                for c in chosen_cfgs):
+            continue
+        singles = [[c for c in scored if c["block_id"] == b and len(c["props"]) == 1] for b in blks]
+        combos = []
+        for a in singles[0]:
+            for b in singles[1]:
+                cfg = a["props"] + b["props"]
+                sups = [prop_as_support(p, prop_cap_n) for p in cfg]
+                holds = solve(scene, supports=sups, removed=[k], mu=mu, maximize=False).status == "ADMISSIBLE"
+                lam = solve(scene, loads, sups, mu=mu).lambda_max
+                combos.append({"props": cfg, "block_id": "+".join(blks), "covers": blks, "combined_for": k,
+                               "lambda_with_props": lam, "lp_holds_if_removed": [k] if holds else [],
+                               "lp_score": (int(holds), lam or 0.0, -2, -max(p["length_m"] for p in cfg))})
+        combos.sort(key=lambda c: c["lp_score"], reverse=True)
+        if run_job is not None:
+            for c in combos[: 2 * sim_top_k]:
+                c["sim"] = simulate_with_props(scene, c["props"], [k], run_job)
+                c["sim_safe"] = all(x["with_props"]["label"] == "SAFE_UNDER_TEST" for x in c["sim"])
+                c["sim_max_m"] = max(x["with_props"]["max_displacement_m"] for x in c["sim"])
+                c["lp_sim_agree"] = bool(c["lp_holds_if_removed"]) == c["sim_safe"]
+                sim_rows.append({"config": [p["id"] for p in c["props"]], "lp_holds_if_removed": c["lp_holds_if_removed"],
+                                 "simulation": c["sim"], "lp_sim_agree": c["lp_sim_agree"], "cross_block": True})
+        if not combos:
+            continue
+        best = max(combos, key=final_key)
+        combined_checks.append({"keystone": k, "blocks": blks, "pairs_considered": len(combos),
+                                "pairs_simulated": sum(1 for c in combos if "sim" in c),
+                                "best": [p["id"] for p in best["props"]], "simulation_safe": best.get("sim_safe"),
+                                "simulation_max_displacement_m": best.get("sim_max_m")})
+        current = [c for c in chosen_cfgs if c["block_id"] in blks]
+        cur_max = min((c.get("sim_max_m") for c in current if c.get("sim_max_m") is not None), default=None)
+        better = best.get("sim_safe") or (best.get("sim_max_m") is not None and cur_max is not None
+                                          and best["sim_max_m"] < cur_max)
+        if run_job is None:
+            better = bool(best["lp_holds_if_removed"]) and not any(c["lp_holds_if_removed"] for c in current)
+        if better:
+            chosen_cfgs = [best] + [c for c in chosen_cfgs if c["block_id"] not in blks]
+        configs += [c["props"] for c in combos]
+
     chosen_cfgs.sort(key=final_key, reverse=True)
     chosen = []
     for c in chosen_cfgs:
         if len(chosen) + len(c["props"]) > max_props:
             continue
         for p in c["props"]:
-            chosen.append({**p, "holds_if_removed": c["lp_holds_if_removed"], "lambda_with_prop": c["lambda_with_props"],
+            chosen.append({**p, "combined_for": c.get("combined_for"), "covers": c.get("covers"),
+                           "holds_if_removed": c["lp_holds_if_removed"], "lambda_with_prop": c["lambda_with_props"],
                            "sim_safe": c.get("sim_safe"), "sim_max_m": c.get("sim_max_m")})
     props = []
     for c in chosen:
-        if c.get("sim_safe"):
+        if c.get("combined_for"):
+            reason = (f"under {c['block_id']}, paired with a prop under {[b for b in c['covers'] if b != c['block_id']][0]} "
+                      f"for keystone {c['combined_for']}; simulation: ")
+            reason += ("removal becomes SAFE_UNDER_TEST" if c.get("sim_safe") else
+                       f"removal still moves {c['sim_max_m']:.3f} m" if c.get("sim_max_m") is not None else "not simulated")
+        elif c.get("sim_safe"):
             reason = f"under {c['block_id']}; simulation: removal becomes SAFE_UNDER_TEST (max {c['sim_max_m']:.3f} m)"
         elif c.get("sim_max_m") is not None:
             reason = f"under {c['block_id']}; simulation: removal still moves {c['sim_max_m']:.3f} m (target not reached)"
@@ -105,6 +158,7 @@ def recommend(scene: dict, lc: LoadCase, keystones: Optional[dict] = None, mu: f
                       "reason": reason, "simulated": c.get("sim_max_m") is not None, "status": "CANDIDATE",
                       "simulation_safe": c.get("sim_safe"), "simulation_max_displacement_m": c.get("sim_max_m"),
                       "lambda_with_prop": c["lambda_with_prop"], "holds_if_removed": c["holds_if_removed"],
+                      "combined_for": c.get("combined_for"),
                       "plate": c["plate"], "normal_into_block": c["normal_into_block"]})
     before = assess(scene, lc, mu=mu, material=material, keystones=keystones)
     after = assess(scene, lc, mu=mu, material=material, keystones=keystones,
@@ -115,6 +169,7 @@ def recommend(scene: dict, lc: LoadCase, keystones: Optional[dict] = None, mu: f
         "candidates_considered": len(cands),
         "configurations_considered": len(configs),
         "simulation_checks": sim_rows,
+        "cross_block_checks": combined_checks,
         **_removal_summary(chosen_cfgs, max_props),
         "targets": targets,
         "props": props,
