@@ -11,6 +11,20 @@ export const API_ENDPOINTS = Object.freeze({
   STRUCTURAL: '/api/structural',
   SHORING: '/api/shoring',
   ROUTE: '/api/route',
+  SCENES: '/api/scenes',
+  SCENES_GENERATE: '/api/scenes/generate',
+  SYSTEM_STATUS: '/api/system/status',
+})
+
+// Simulation-backed calls run PyBullet in a local subprocess and take seconds to minutes.
+export const LONG_TIMEOUTS_MS = Object.freeze({
+  REMOVE: 60000,
+  STRUCTURAL: 60000,
+  SHORING: 180000,
+  ROUTE: 120000,
+  GENERATE: 120000,
+  VOIDS: 120000,
+  KEYSTONES: 600000,
 })
 
 export const NETCHECK_STATES = Object.freeze({
@@ -289,7 +303,7 @@ export async function postRemove(body, signal) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
-  })
+  }, LONG_TIMEOUTS_MS.REMOVE)
 }
 
 export async function postStructural(body, signal) {
@@ -298,7 +312,7 @@ export async function postStructural(body, signal) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
-  })
+  }, LONG_TIMEOUTS_MS.STRUCTURAL)
 }
 
 export async function postShoring(body, signal) {
@@ -307,7 +321,7 @@ export async function postShoring(body, signal) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
-  })
+  }, LONG_TIMEOUTS_MS.SHORING)
 }
 
 export async function postRoute(body, signal) {
@@ -316,7 +330,7 @@ export async function postRoute(body, signal) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
-  })
+  }, LONG_TIMEOUTS_MS.ROUTE)
 }
 
 export async function getHealth(signal) {
@@ -338,4 +352,42 @@ export async function postDefectImage(file, signal) {
     }
     throw err
   }
+}
+
+function sceneUrl(sceneId, suffix = '') {
+  return `${API_ENDPOINTS.SCENES}/${encodeURIComponent(sceneId)}${suffix}`
+}
+
+function postJson(url, body, timeoutMs, signal) {
+  return requestJson(
+    url,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}), signal },
+    timeoutMs,
+  )
+}
+
+/** Lists scenes stored by the local backend (data/scenes). */
+export async function getScenes(signal) {
+  return requestJson(API_ENDPOINTS.SCENES, { method: 'GET', signal }, 5000)
+}
+
+export async function getScene(sceneId, signal) {
+  return requestJson(sceneUrl(sceneId), { method: 'GET', signal }, 10000)
+}
+
+/** Generates a synthetic collapse scene and settles it in PyBullet (SIMULATION-DERIVED). */
+export async function generateScene(body, signal) {
+  return postJson(API_ENDPOINTS.SCENES_GENERATE, body, LONG_TIMEOUTS_MS.GENERATE, signal)
+}
+
+export async function postExtractVoids(sceneId, body, signal) {
+  return postJson(sceneUrl(sceneId, '/extract-voids'), body, LONG_TIMEOUTS_MS.VOIDS, signal)
+}
+
+export async function postKeystones(sceneId, signal) {
+  return postJson(sceneUrl(sceneId, '/keystones'), {}, LONG_TIMEOUTS_MS.KEYSTONES, signal)
+}
+
+export async function getSystemStatus(signal) {
+  return requestJson(API_ENDPOINTS.SYSTEM_STATUS, { method: 'GET', signal }, 5000)
 }

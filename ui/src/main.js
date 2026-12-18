@@ -6,15 +6,29 @@ import { renderBlockPanel } from './panels/block.js'
 import {
   EXECUTION_MODES,
   INPUT_PROVENANCE,
+  generateScene,
+  getScene,
+  getScenes,
   isMockMode,
   loadLocalFixture,
   postDefectImage,
   postDetect,
+  postExtractVoids,
+  postKeystones,
   postRemove,
   postRoute,
   postShoring,
   postStructural,
 } from './api.js'
+import {
+  backendTargetSource,
+  entryHolesFromVoids,
+  riskCounts,
+  riskMapFromKeystones,
+  sceneFromPayload,
+  syntheticTargetFromVoids,
+} from './scene-source.js'
+import { DEMO_SCENE_ID, renderScenePanel } from './panels/scene.js'
 import { mountEvaluationLab } from './lab/view.js'
 import { createStatusController } from './panels/status.js'
 import { createRemovalAnimator, validateRemovalResponse } from './removal.js'
@@ -67,9 +81,11 @@ const RISK_DESCRIPTIONS = {
   UNKNOWN: 'UNKNOWN (Insufficient)',
 }
 
-function buildLegend(list) {
+function buildLegend(list, blockList) {
+  list.replaceChildren()
+  const counts = riskCounts(blockList)
   for (const [risk, hex] of Object.entries(RISK_COLOURS)) {
-    const count = DEMO_BLOCKS.filter((block) => block.demoRisk === risk).length
+    const count = counts[risk] ?? 0
     const item = document.createElement('li')
     const swatch = document.createElement('span')
     swatch.className = 'swatch'
@@ -136,7 +152,12 @@ function startApp() {
   let totalDatasets = 6
   let labApi = null
 
-  const statusController = createStatusController({
+  // Bound once the 3D view exists (stays null if WebGL initialisation fails).
+  const sceneHooks = { refreshList: null }
+  // Declared before assignment: createStatusController runs its first check synchronously and calls
+  // getContext, which reads statusController (optional chaining cannot guard a const in its TDZ).
+  let statusController = null
+  statusController = createStatusController({
     badgeEl: netcheckBadge,
     healthRootEl: healthPanel,
     intervalMs: 10000,
@@ -154,6 +175,10 @@ function startApp() {
       structuralEngineReady: null,
       routingEngineReady: null,
     }),
+    // Re-enable backend-dependent controls (scene source) once the local backend answers.
+    onReachabilityChange: () => {
+      if (sceneHooks.refreshList) sceneHooks.refreshList()
+    },
   })
 
   const navButtons = Array.from(document.querySelectorAll('.nav-item[data-module]'))
@@ -173,6 +198,7 @@ function startApp() {
     const isLab = mod === 'lab'
     consoleView.hidden = isLab
     labView.hidden = !isLab
+    if (mod === 'mapping' && sceneHooks.refreshList) sceneHooks.refreshList()
     for (const btn of navButtons) {
       const active = btn.dataset.module === mod
       btn.classList.toggle('active', active)
@@ -232,7 +258,7 @@ function startApp() {
 
   sourceLabel.textContent = DEMO_SCENE_LABEL
   countTotal.textContent = String(DEMO_BLOCKS.length)
-  buildLegend(legend)
+  buildLegend(legend, DEMO_BLOCKS)
 
   let view
   try {
@@ -253,8 +279,19 @@ function startApp() {
   const forceLayer = createForceLayer(view.scene)
   const shoringLayer = createShoringLayer(view.scene)
   const routeLayer = createRouteLayer(view.scene)
-  let currentSceneId = 'demo-scene'
+  let currentSceneId = DEMO_SCENE_ID
   let sceneRevision = 1
+  // Scene source state (Site Mapping module)
+  const scenePanel = requireElement('scene-panel')
+  let currentBlockData = DEMO_BLOCKS
+  let currentSceneLabel = DEMO_SCENE_LABEL
+  let sceneList = []
+  let sceneBusy = null
+  let sceneError = null
+  let sceneNotice = null
+  let sceneVoids = null
+  let sceneKeystones = null
+  let routeEntryHoles = []
   const cleanups = []
   const listen = (target, type, handler) => {
     target.addEventListener(type, handler)
@@ -442,6 +479,7 @@ function startApp() {
           entry: entry.pos,
           target: target.pos,
           min_clearance_m: routeConfig.minClearanceM,
+          target_source: backendTargetSource(target.sourceType),
           rescuer_load_n: loadN,
           shoring: routeConfig.useShoring && shoringState ? shoringState.props : [],
         })
@@ -475,7 +513,7 @@ function startApp() {
   const refreshRoutePanel = () => {
     const loadN = Math.round(Number(rescuerMassKg) * GRAVITY_M_S2 * 100) / 100 || 1962
     renderRoutePanel(routePanel, {
-      entryHoles: [],
+      entryHoles: routeEntryHoles,
       ...routeConfig,
       rescuerLoadN: loadN,
       detectionState,
@@ -931,12 +969,148 @@ function startApp() {
     }
   })
 
+  // ---------------- Scene source (backend scenes, keystones, voids) ----------------
+  const refreshScenePanel = () => {
+    renderScenePanel(scenePanel, {
+      backendReachable: Boolean(statusController.getState().reachable),
+      mockMode,
+      scenes: sceneList,
+      currentSceneId,
+      sceneLabel: currentSceneLabel,
+      blocks: currentBlockData,
+      busy: sceneBusy,
+      error: sceneError,
+      notice: sceneNotice,
+      voids: sceneVoids,
+      keystones: sceneKeystones,
+      onSelectScene: handleSelectScene,
+      onGenerate: handleGenerateScene,
+      onKeystones: handleKeystones,
+      onExtractVoids: handleExtractVoids,
+    })
+  }
+
+  const refreshSceneList = async () => {
+    if (mockMode || !statusController.getState().reachable) {
+      refreshScenePanel()
+      return
+    }
+    try {
+      const res = await getScenes()
+      sceneList = Array.isArray(res?.scenes) ? res.scenes : []
+    } catch (err) {
+      sceneError = `Could not list scenes: ${err instanceof Error ? err.message : String(err)}`
+    }
+    refreshScenePanel()
+  }
+  sceneHooks.refreshList = refreshSceneList
+
+  // Replace every scene-bound result: a new scene invalidates removal, structural, shoring and route.
+  const replaceScene = ({ sceneId, blockData, label }) => {
+    stopAnimator()
+    blocks.dispose()
+    blocks = createBlockSet(view.scene, blockData)
+    blocks.setVisible(toggleBlocks.checked)
+    blocks.setTransparent(toggleTransparent.checked)
+    currentSceneId = sceneId
+    currentBlockData = blockData
+    currentSceneLabel = label
+    sceneRevision += 1
+    sceneVoids = null
+    sceneKeystones = null
+    routeEntryHoles = []
+    lastRemovalResult = null
+    lastRemovalError = null
+    resetStructuralState()
+    invalidateRoute()
+    sourceLabel.textContent = label
+    countTotal.textContent = String(blockData.length)
+    buildLegend(legend, blockData)
+    refreshPanel()
+  }
+
+  const applySceneRisks = (riskMap) => {
+    currentBlockData = currentBlockData.map((b) => (riskMap[b.id] ? { ...b, risk: riskMap[b.id] } : b))
+    blocks.applyRisks(new Map(Object.entries(riskMap))) // blocks.applyRisks expects a Map
+    buildLegend(legend, currentBlockData)
+  }
+
+  const runSceneTask = async (kind, task) => {
+    if (sceneBusy) return
+    sceneBusy = kind
+    sceneError = null
+    sceneNotice = null
+    refreshScenePanel()
+    try {
+      await task()
+    } catch (err) {
+      sceneError = err instanceof Error ? err.message : String(err)
+    } finally {
+      sceneBusy = null
+      refreshScenePanel()
+    }
+  }
+
+  const loadScenePayload = (payload) => {
+    const parsed = sceneFromPayload(payload)
+    if (!parsed.valid) throw new Error(parsed.error)
+    replaceScene({ sceneId: parsed.sceneId, blockData: parsed.blocks, label: parsed.label })
+    if (parsed.warnings.length) sceneNotice = parsed.warnings.join(' ')
+  }
+
+  const handleSelectScene = (sceneId) =>
+    runSceneTask('load', async () => {
+      if (sceneId === DEMO_SCENE_ID) {
+        replaceScene({ sceneId: DEMO_SCENE_ID, blockData: DEMO_BLOCKS, label: DEMO_SCENE_LABEL })
+        return
+      }
+      loadScenePayload(await getScene(sceneId))
+    })
+
+  const handleGenerateScene = ({ type, seed }) =>
+    runSceneTask('generate', async () => {
+      loadScenePayload(await generateScene({ type, seed }))
+      const res = await getScenes().catch(() => null)
+      if (Array.isArray(res?.scenes)) sceneList = res.scenes
+      sceneNotice = sceneNotice || `Generated and settled ${currentSceneId}. Run keystone analysis next.`
+    })
+
+  const handleKeystones = () =>
+    runSceneTask('keystones', async () => {
+      const rev = sceneRevision
+      const report = await postKeystones(currentSceneId)
+      if (rev !== sceneRevision) return
+      sceneKeystones = report
+      applySceneRisks(riskMapFromKeystones(report))
+      const c = report?.counts || {}
+      sceneNotice = `Removal test: ${c.KEYSTONE ?? 0} keystone, ${c.INCONCLUSIVE ?? 0} inconclusive, ${c.SAFE_UNDER_TEST ?? 0} safe under test.`
+      refreshPanel()
+    })
+
+  const handleExtractVoids = () =>
+    runSceneTask('voids', async () => {
+      const rev = sceneRevision
+      const voids = await postExtractVoids(currentSceneId, { voxel: 0.1, observation: 'simulated_scan' })
+      if (rev !== sceneRevision) return
+      sceneVoids = voids
+      routeEntryHoles = entryHolesFromVoids(voids)
+      if (routeEntryHoles.length) routeConfig.selectedEntryId = routeEntryHoles[0].id
+      const target = syntheticTargetFromVoids(voids)
+      if (target && !detectionState) {
+        routeConfig.targetSourceType = TARGET_SOURCE_TYPES.MANUAL_SYNTHETIC
+        routeConfig.manualTarget = target
+      }
+      sceneNotice = `${(voids.cavities || []).length} cavities, ${routeEntryHoles.length} openings available as route entries.`
+      invalidateRoute()
+    })
+
   refreshPanel()
   refreshStructuralPanel()
   refreshRoutePanel()
   refreshDetectionPanels()
   refreshOverview()
   refreshCnnPanel()
+  refreshScenePanel()
 
   let frameId = 0
   const frame = () => {

@@ -91,6 +91,7 @@ export function createStatusController({
   mockMode = false,
   checkFn = checkNetworkIsolation,
   getContext = () => ({}),
+  onReachabilityChange = null,
 }) {
   let inFlight = false
   let disposed = false
@@ -171,7 +172,13 @@ export function createStatusController({
     try {
       const res = await checkFn({ signal: activeAbort.signal, mockMode })
       if (disposed) return res
+      const wasReachable = Boolean(lastResult?.reachable)
       lastResult = res
+      if (onReachabilityChange && Boolean(res?.reachable) !== wasReachable) {
+        queueMicrotask(() => {
+          if (!disposed) onReachabilityChange(Boolean(res?.reachable))
+        })
+      }
       if (res.reachable && res.checkedAt && res.state !== NETCHECK_STATES.NETWORK_STATUS_UNKNOWN) {
         lastSuccessfulCheckAt = res.checkedAt
       }

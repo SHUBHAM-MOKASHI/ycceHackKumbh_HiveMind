@@ -134,3 +134,58 @@ test('13, 20. postStructural and postShoring handle backend unavailable cleanly'
     globalThis.fetch = orig
   }
 })
+
+test('backend target status overrides the lambda benchmark (capped rigid FoS is not a pass)', async () => {
+  const { normalizeStructuralResponse, evaluateFosTarget, FOS_EVAL_STATUS } = await import('../src/structural.js')
+  const payload = {
+    status: 'OK',
+    scene_id: 's',
+    lambda_max: 1000,
+    lambda_capped: true,
+    target_status: 'NOT_ASSESSABLE',
+    reason: 'contact_bearing NOT_ASSESSABLE (no sourced strength)',
+    conditional_status_if_assumptions_hold: 'TARGET_MET',
+    fos_modes: [
+      { mode: 'rigid_equilibrium (sliding + tipping, LP)', status: 'ASSESSED', fos: 1000, capped: true },
+      { mode: 'contact_bearing', status: 'NOT_ASSESSABLE', fos: null },
+    ],
+    blocks: [],
+  }
+  const norm = normalizeStructuralResponse(payload)
+  assert.equal(norm.lambdaCapped, true)
+  assert.equal(norm.fosModes.length, 2)
+  const ev = evaluateFosTarget(norm)
+  assert.equal(ev.status, FOS_EVAL_STATUS.NOT_ASSESSABLE)
+  assert.match(ev.note, /contact_bearing: NOT_ASSESSABLE/)
+  assert.match(ev.note, /If the stated assumptions held: TARGET_MET/)
+
+  const shoring = normalizeStructuralResponse({
+    ...payload,
+    target_status: undefined,
+    after: { target_status: 'TARGET_NOT_MET', reason: 'governing FoS 1.40 < 2.0 (contact_bearing)', fos_modes: [] },
+  })
+  assert.equal(evaluateFosTarget(shoring).status, FOS_EVAL_STATUS.NOT_MET)
+
+  // legacy payloads without target_status keep the lambda benchmark
+  assert.equal(evaluateFosTarget(normalizeStructuralResponse({ lambda_max: 2.5, blocks: [] })).status, FOS_EVAL_STATUS.MET)
+})
+
+test('shoring comparison: capped FoS not compared, simulated removal displacement shown', async () => {
+  const { normalizeStructuralResponse, buildShoringComparison } = await import('../src/structural.js')
+  const before = normalizeStructuralResponse({ scene_id: 's', lambda_max: 1000, lambda_capped: true, blocks: [] })
+  const after = normalizeStructuralResponse({
+    scene_id: 's',
+    lambda_after: 1000,
+    after: { target_status: 'NOT_ASSESSABLE', fos_modes: [{ mode: 'rigid_equilibrium', status: 'ASSESSED', fos: 1000, capped: true }] },
+    max_displacement_cm_before: 343.4,
+    max_displacement_cm: 0.26,
+    removal_check: [{ removed_block_id: 'wall_left', without_props_m: 3.434, with_props_m: 0.0026, label_without: 'KEYSTONE', label_with: 'SAFE_UNDER_TEST', props: ['P1'] }],
+    blocks: [],
+  })
+  const cmp = buildShoringComparison(before, after)
+  assert.equal(cmp.fosImprovementPct, null)
+  assert.equal(cmp.fosBeforeCapped && cmp.fosAfterCapped, true)
+  assert.equal(cmp.dispBeforeCm, 343.4)
+  assert.equal(cmp.dispAfterCm, 0.26)
+  assert.equal(after.removalCheck.length, 1)
+})

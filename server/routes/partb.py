@@ -118,9 +118,28 @@ def post_voids(scene_id: str, req: VoidsRequest):
 
     s = store.require(scene_id)
     voids, grid = analyze(s, voxel=req.voxel, observation=req.observation, rescuer_radius_m=req.rescuer_radius_m)
+    _add_approach_points(voids)
     store.save(scene_id, "voids", voids)
     store.save_grid(scene_id, grid)
     return voids
+
+
+APPROACH_OFFSET_M = 0.25
+CRAWL_HEIGHT_M = 0.5
+
+
+def _add_approach_points(voids: dict) -> None:
+    """Suggested route entry per opening: 0.25 m outside its centroid along the outward normal, at crawl
+    height above the cavity floor. A convenience for picking entries, labelled as an assumption."""
+    floors = {c["id"]: c["bbox"][0][2] for c in voids.get("cavities", [])}
+    for o in voids.get("openings", []):
+        c, n = o["centroid"], o["normal"]
+        z = floors.get(o["cavity"], c[2] - CRAWL_HEIGHT_M) + CRAWL_HEIGHT_M
+        o["approach_point"] = [round(c[0] + n[0] * APPROACH_OFFSET_M, 3), round(c[1] + n[1] * APPROACH_OFFSET_M, 3),
+                               round(max(z, c[2] + n[2] * APPROACH_OFFSET_M) if n[2] > 0.5 else z, 3)]
+    voids.setdefault("assumptions", []).append(
+        f"approach_point: {APPROACH_OFFSET_M} m outside each opening along its outward normal, "
+        f"{CRAWL_HEIGHT_M} m above the cavity floor (UI convenience, not a surveyed entry)")
 
 
 @router.get("/scenes/{scene_id}/voids")

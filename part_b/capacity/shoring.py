@@ -115,6 +115,7 @@ def recommend(scene: dict, lc: LoadCase, keystones: Optional[dict] = None, mu: f
         "candidates_considered": len(cands),
         "configurations_considered": len(configs),
         "simulation_checks": sim_rows,
+        **_removal_summary(chosen_cfgs, max_props),
         "targets": targets,
         "props": props,
         "shoring": {
@@ -153,6 +154,25 @@ def snug_height(p: dict, side: float = 0.15, gap: float = 0.002) -> float:
     n = p["normal_into_block"]
     drop = (side / 2.0) * (abs(n[0]) + abs(n[1])) / max(abs(n[2]), 1e-6)
     return p["length_m"] - drop - gap
+
+
+def _removal_summary(chosen_cfgs: Sequence[dict], max_props: int) -> dict:
+    """Keystone-removal displacement without vs with the recommended props (simulation results only)."""
+    rows, used = [], 0
+    for c in chosen_cfgs:
+        if used + len(c["props"]) > max_props:
+            continue
+        used += len(c["props"])
+        for r in c.get("sim") or []:
+            rows.append({"removed_block_id": r["removed_block_id"], "props": [p["id"] for p in c["props"]],
+                         "without_props_m": r["without_props"]["max_displacement_m"],
+                         "with_props_m": r["with_props"]["max_displacement_m"],
+                         "label_without": r["without_props"]["label"], "label_with": r["with_props"]["label"]})
+    if not rows:
+        return {"removal_check": [], "max_displacement_cm_before": None, "max_displacement_cm": None}
+    return {"removal_check": rows,
+            "max_displacement_cm_before": round(100 * max(r["without_props_m"] for r in rows), 2),
+            "max_displacement_cm": round(100 * max(r["with_props_m"] for r in rows), 2)}
 
 
 def simulate_with_props(scene: dict, props: Sequence[dict], keystone_ids: Sequence[str], run_job) -> List[dict]:

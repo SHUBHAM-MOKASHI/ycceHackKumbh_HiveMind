@@ -144,7 +144,7 @@ export function renderRoutePanel(
     for (let i = 0; i < 3; i++) {
       const inp = document.createElement('input')
       inp.type = 'number'
-      inp.step = '0.1'
+      inp.step = 'any' // coordinates come from the scene at cm precision; a 0.1 step would block submit
       inp.value = String(manualEntry[i])
       inp.setAttribute('aria-label', `Manual entry ${['X', 'Y', 'Z'][i]}`)
       inp.addEventListener('change', () => {
@@ -183,7 +183,7 @@ export function renderRoutePanel(
     for (let i = 0; i < 3; i++) {
       const inp = document.createElement('input')
       inp.type = 'number'
-      inp.step = '0.1'
+      inp.step = 'any' // coordinates come from the scene at cm precision; a 0.1 step would block submit
       inp.value = String(manualTarget[i])
       inp.setAttribute('aria-label', `Manual target ${['X', 'Y', 'Z'][i]}`)
       inp.addEventListener('change', () => {

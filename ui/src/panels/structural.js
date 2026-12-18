@@ -2,7 +2,7 @@ import {
   DEFAULT_RESCUER_MASS_KG,
   FOS_EVAL_STATUS,
   buildShoringComparison,
-  evaluateFosBenchmark,
+  evaluateFosTarget,
   validateRescuerMassKg,
 } from '../structural.js'
 
@@ -111,7 +111,7 @@ export function renderStructuralPanel(
   if (!active) {
     root.append(el('p', 'small muted', `Scene blocks: ${sceneBlockCount}. Run structural analysis to compute FoS and forces.`))
   } else {
-    const fosEval = evaluateFosBenchmark(active.lambdaMax ?? active.lambdaAfter)
+    const fosEval = evaluateFosTarget(active)
     const dl = el('dl', 'kv small')
     row(dl, 'Total blocks', String(active.totalBlocks || sceneBlockCount))
     row(dl, 'Potentially critical (RED)', String(active.riskCounts?.RED ?? 0))
@@ -120,7 +120,16 @@ export function renderStructuralPanel(
     row(dl, 'Applied load', active.appliedLoadN !== null ? `${active.appliedLoadN} N` : 'NOT COMPUTABLE')
     row(dl, 'Residual capacity', fmt(active.residualCapacity, ' N'))
     row(dl, 'Structural margin', fmt(active.structuralMargin))
-    row(dl, 'Factor of Safety (λ_max)', fmt(active.lambdaMax ?? active.lambdaAfter))
+    const lam = active.lambdaMax ?? active.lambdaAfter
+    row(
+      dl,
+      'Rigid-equilibrium FoS (λ_max)',
+      active.lambdaCapped && typeof lam === 'number' ? `≥ ${lam} (no sliding/tipping mechanism found up to cap)` : fmt(lam),
+    )
+    for (const m of active.fosModes || []) {
+      if (m.mode.startsWith('rigid')) continue
+      row(dl, `FoS · ${m.mode}`, m.fos !== null ? String(m.fos) : m.status, m.status === 'ASSESSED' ? null : 'muted')
+    }
     row(dl, 'Max displacement', fmt(active.maxDisplacementCm, ' cm'))
     row(dl, 'Provenance', active.provenance)
     root.append(dl)
@@ -201,14 +210,26 @@ export function renderStructuralPanel(
       root.append(el('p', 'small status-err', cmp.reason))
     } else {
       const cdl = el('dl', 'kv small')
-      row(cdl, 'FoS before → after', `${fmt(cmp.fosBefore)} → ${fmt(cmp.fosAfter)}`)
+      const capped = (v, c) => (c && typeof v === 'number' ? `≥ ${v} (cap)` : fmt(v))
+      row(cdl, 'Rigid FoS before → after', `${capped(cmp.fosBefore, cmp.fosBeforeCapped)} → ${capped(cmp.fosAfter, cmp.fosAfterCapped)}`)
       row(
         cdl,
         'FoS change',
-        cmp.fosImprovementPct !== null ? `${cmp.fosImprovementPct >= 0 ? '+' : ''}${cmp.fosImprovementPct.toFixed(1)}%` : 'NOT COMPUTABLE',
+        cmp.fosImprovementPct !== null
+          ? `${cmp.fosImprovementPct >= 0 ? '+' : ''}${cmp.fosImprovementPct.toFixed(1)}%`
+          : cmp.fosBeforeCapped || cmp.fosAfterCapped
+            ? 'not comparable (capped: no mechanism found up to cap)'
+            : 'NOT COMPUTABLE',
       )
       row(cdl, 'Residual cap before → after', `${fmt(cmp.residualBefore)} → ${fmt(cmp.residualAfter)}`)
-      row(cdl, 'Displacement before → after', `${fmt(cmp.dispBeforeCm, ' cm')} → ${fmt(cmp.dispAfterCm, ' cm')}`)
+      row(cdl, 'Keystone-removal displacement before → after', `${fmt(cmp.dispBeforeCm, ' cm')} → ${fmt(cmp.dispAfterCm, ' cm')}`)
+      for (const r of shoringResult.removalCheck || []) {
+        row(
+          cdl,
+          `Remove ${r.removed_block_id}`,
+          `${r.label_without} ${(r.without_props_m * 100).toFixed(1)} cm → ${r.label_with} ${(r.with_props_m * 100).toFixed(1)} cm (with ${r.props.join(', ')}; simulation)`,
+        )
+      }
       row(cdl, 'Critical (RED) before → after', `${cmp.criticalBefore ?? '—'} → ${cmp.criticalAfter ?? '—'}`)
       row(cdl, 'Applied rescuer load', fmt(cmp.appliedLoadN, ' N'))
       root.append(cdl)

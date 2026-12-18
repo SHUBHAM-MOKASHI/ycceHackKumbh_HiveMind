@@ -13,6 +13,7 @@ export const FOS_EVAL_STATUS = Object.freeze({
   NOT_MET: 'BENCHMARK TARGET NOT MET',
   NOT_COMPUTABLE: 'NOT COMPUTABLE',
   NOT_EVALUATED: 'NOT EVALUATED',
+  NOT_ASSESSABLE: 'NOT ASSESSABLE',
 })
 
 const VALID_RISKS = new Set(['RED', 'AMBER', 'GREEN', 'UNKNOWN'])
@@ -65,6 +66,53 @@ export function evaluateFosBenchmark(lambdaMax, { evaluated = true } = {}) {
     status: FOS_EVAL_STATUS.NOT_MET,
     note: `FoS ${lambdaMax.toFixed(2)} < ${FOS_BENCHMARK_TARGET.toFixed(1)} benchmark target. Shoring or exclusion required. Engineer review required.`,
   }
+}
+
+/**
+ * Uses the backend's per-mode target status when present (Part B engine). The governing FoS is the
+ * minimum over failure modes; a mode without sourced inputs makes the target NOT ASSESSABLE even if
+ * the rigid-equilibrium factor is large. Falls back to the lambda benchmark for legacy payloads.
+ */
+export function evaluateFosTarget(norm) {
+  if (norm && typeof norm.targetStatus === 'string') {
+    const reason = norm.targetReason || norm.targetStatus
+    const missing = (norm.fosModes || []).filter((m) => m.status !== 'ASSESSED').map((m) => `${m.mode}: ${m.status}`)
+    if (norm.targetStatus === 'TARGET_MET') {
+      return {
+        status: FOS_EVAL_STATUS.MET,
+        note: `${reason}; FoS >= ${FOS_BENCHMARK_TARGET.toFixed(1)} in every assessed mode (not certified real-world safety). Engineer review required.`,
+      }
+    }
+    if (norm.targetStatus === 'TARGET_NOT_MET') {
+      return {
+        status: FOS_EVAL_STATUS.NOT_MET,
+        note: `${reason}. Shoring or exclusion required. Engineer review required.`,
+      }
+    }
+    if (norm.targetStatus === 'NOT_ASSESSABLE') {
+      const cond = norm.conditionalStatus ? ` If the stated assumptions held: ${norm.conditionalStatus}.` : ''
+      const miss = missing.length ? ` Not assessed: ${missing.join('; ')}.` : ''
+      return {
+        status: FOS_EVAL_STATUS.NOT_ASSESSABLE,
+        note: `${reason}.${miss}${cond} Engineer review required.`,
+      }
+    }
+    return { status: FOS_EVAL_STATUS.NOT_COMPUTABLE, note: `${reason}. Engineer review required.` }
+  }
+  return evaluateFosBenchmark(norm?.lambdaMax ?? norm?.lambdaAfter)
+}
+
+function normalizeFosModes(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((m) => m && typeof m.mode === 'string' && typeof m.status === 'string')
+    .map((m) => ({
+      mode: m.mode,
+      status: m.status,
+      fos: typeof m.fos === 'number' && Number.isFinite(m.fos) ? m.fos : null,
+      capped: Boolean(m.capped),
+      note: typeof m.note === 'string' ? m.note : null,
+    }))
 }
 
 function normalizeProp(raw, idx) {
@@ -160,6 +208,10 @@ export function normalizeStructuralResponse(payload, { sceneId = null, sceneRevi
     ? payload.warnings.filter((w) => typeof w === 'string')
     : []
 
+  // Shoring responses carry the post-shoring assessment under `after`.
+  const target = payload.after && typeof payload.after === 'object' ? payload.after : payload
+  const fosModes = normalizeFosModes(target.fos_modes)
+
   const appliedLoadN =
     typeof payload.rescuer?.load_n === 'number' && Number.isFinite(payload.rescuer.load_n)
       ? payload.rescuer.load_n
@@ -177,6 +229,14 @@ export function normalizeStructuralResponse(payload, { sceneId = null, sceneRevi
     lambdaMax,
     lambdaBefore,
     lambdaAfter,
+    lambdaCapped: Boolean(payload.lambda_capped) || fosModes.some((m) => m.capped && m.mode.startsWith('rigid')),
+    fosModes,
+    targetStatus: typeof target.target_status === 'string' ? target.target_status : null,
+    targetReason: typeof target.reason === 'string' ? target.reason : null,
+    conditionalStatus:
+      typeof target.conditional_status_if_assumptions_hold === 'string'
+        ? target.conditional_status_if_assumptions_hold
+        : null,
     residualCapacity:
       typeof payload.residual_capacity === 'number' && Number.isFinite(payload.residual_capacity)
         ? payload.residual_capacity
@@ -189,6 +249,11 @@ export function normalizeStructuralResponse(payload, { sceneId = null, sceneRevi
       typeof payload.max_displacement_cm === 'number' && Number.isFinite(payload.max_displacement_cm)
         ? payload.max_displacement_cm
         : null,
+    maxDisplacementCmBefore:
+      typeof payload.max_displacement_cm_before === 'number' && Number.isFinite(payload.max_displacement_cm_before)
+        ? payload.max_displacement_cm_before
+        : null,
+    removalCheck: Array.isArray(payload.removal_check) ? payload.removal_check : [],
     appliedLoadN,
     criticalContact: payload.critical_contact || null,
     forces,
@@ -216,7 +281,12 @@ export function buildShoringComparison(before, after) {
 
   const fosBefore = before.lambdaBefore ?? before.lambdaMax
   const fosAfter = after.lambdaAfter ?? after.lambdaMax
+  // A capped value only says "no mechanism up to the cap": two caps cannot be compared as a change.
+  const fosBeforeCapped = Boolean(before.lambdaCapped)
+  const fosAfterCapped = Boolean(after.lambdaCapped)
   const fosImprovementPct =
+    !fosBeforeCapped &&
+    !fosAfterCapped &&
     typeof fosBefore === 'number' &&
     typeof fosAfter === 'number' &&
     fosBefore > 0
@@ -227,10 +297,13 @@ export function buildShoringComparison(before, after) {
     compatible: true,
     fosBefore,
     fosAfter,
+    fosBeforeCapped,
+    fosAfterCapped,
     fosImprovementPct,
     residualBefore: before.residualCapacity,
     residualAfter: after.residualCapacity,
-    dispBeforeCm: before.maxDisplacementCm,
+    // Shoring responses carry the simulated keystone-removal displacement without and with props.
+    dispBeforeCm: after.maxDisplacementCmBefore ?? before.maxDisplacementCm,
     dispAfterCm: after.maxDisplacementCm,
     criticalBefore: before.riskCounts?.RED ?? null,
     criticalAfter: after.riskCounts?.RED ?? null,
