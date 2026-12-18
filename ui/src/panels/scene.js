@@ -42,6 +42,8 @@ export function renderScenePanel(
     onGenerate = null,
     onKeystones = null,
     onExtractVoids = null,
+    onImport = null,
+    importInfo = null,
   } = {},
 ) {
   root.replaceChildren()
@@ -104,6 +106,44 @@ export function renderScenePanel(
     }),
   )
   root.append(actions)
+
+  // Import external geometry (each part becomes one box; see backend importer)
+  const imp = el('details', 'small')
+  imp.append(el('summary', null, 'Import geometry (JSON blocks, OBJ, STL, PLY, XYZ/CSV)'))
+  const fileIn = document.createElement('input')
+  fileIn.type = 'file'
+  fileIn.accept = '.json,.obj,.stl,.ply,.xyz,.csv,.txt'
+  fileIn.setAttribute('aria-label', 'Geometry file')
+  const upSel = document.createElement('select')
+  for (const [v, t] of [['z', 'z-up'], ['y', 'y-up (convert)']]) {
+    const o = document.createElement('option')
+    o.value = v
+    o.textContent = t
+    upSel.append(o)
+  }
+  const upWrap = el('label', 'lab-field')
+  upWrap.append(el('span', 'small', 'File up axis'), upSel)
+  const fixedIn = document.createElement('input')
+  fixedIn.type = 'text'
+  fixedIn.placeholder = 'block_001, block_002'
+  const fixedWrap = el('label', 'lab-field')
+  fixedWrap.append(el('span', 'small', 'Fixed (support) block ids'), fixedIn)
+  const groundChk = document.createElement('input')
+  groundChk.type = 'checkbox'
+  const groundWrap = el('label', 'toggle')
+  groundWrap.append(groundChk, el('span', null, 'Fix every block touching the ground'))
+  imp.append(fileIn, upWrap, fixedWrap, groundWrap,
+    button(busy === 'import' ? 'Importing + settling…' : 'Import scene', () => {
+      const f = fileIn.files?.[0]
+      if (f && onImport) onImport(f, { upAxis: upSel.value, fixedIds: fixedIn.value, fixGroundContact: groundChk.checked })
+    }, { disabled: Boolean(busy) || !live }))
+  imp.append(el('p', 'small muted', 'Meshes and point clouds are approximated by one box per part; fill ratio and overlaps are reported.'))
+  root.append(imp)
+  if (importInfo) {
+    const w = importInfo.warnings || []
+    root.append(el('p', 'small muted', `Imported ${importInfo.filename} (${importInfo.format}): ${importInfo.blocks} blocks, ${(importInfo.dropped || []).length} parts dropped. ${importInfo.method}`))
+    for (const msg of w) root.append(el('p', 'small status-warn', msg))
+  }
 
   if (!live) {
     root.append(

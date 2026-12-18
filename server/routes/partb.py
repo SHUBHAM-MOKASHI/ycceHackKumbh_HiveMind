@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -88,6 +88,40 @@ def _scene_payload(s: dict) -> dict:
                          for c in s.get("contacts", [])],
             "truth_valid_after_settle": (s.get("truth") or {}).get("valid_after_settle"),
             "source": s.get("source", "generated"), "provenance": s.get("provenance")}
+
+
+MAX_IMPORT_BYTES = 50 * 1024 * 1024
+
+
+@router.post("/scenes/import")
+@_guard
+def post_import(
+    file: UploadFile = File(...),
+    up_axis: Literal["z", "y"] = Form("z"),
+    scale: float = Form(1.0),
+    fixed_ids: str = Form(""),
+    fix_ground_contact: bool = Form(False),
+    drop_ground: bool = Form(True),
+    settle: bool = Form(True),
+):
+    """Import block JSON, OBJ / STL / PLY meshes or XYZ / CSV / PLY point clouds as a box-block scene."""
+    from part_b.scenes.importer import ImportParams, import_scene
+
+    data = file.file.read(MAX_IMPORT_BYTES + 1)
+    if len(data) > MAX_IMPORT_BYTES:
+        return _err(413, f"file larger than {MAX_IMPORT_BYTES // (1024 * 1024)} MB")
+    if not 0 < scale <= 1000:
+        return _err(422, "scale must be in (0, 1000]")
+    params = ImportParams(up_axis=up_axis, scale=scale, drop_ground=drop_ground, fix_ground_contact=fix_ground_contact,
+                          fixed_ids=[x.strip() for x in fixed_ids.split(",") if x.strip()])
+    scene = import_scene(file.filename or "upload", data, params)
+    store.save(scene["scene_id"], "scene", scene)
+    settled = physics.run_job({"op": "settle", "scene": scene}, timeout_s=180) if settle else scene
+    settled["scene_id"] = scene["scene_id"]          # keep the import id as the store key
+    settled.setdefault("import", scene["import"])
+    settled["source"] = "imported"
+    store.save(scene["scene_id"], "settled", settled)
+    return {**_scene_payload(settled), "import": scene["import"]}
 
 
 @router.get("/scenes/{scene_id}")

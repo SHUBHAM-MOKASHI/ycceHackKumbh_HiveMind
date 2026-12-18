@@ -76,3 +76,42 @@ def test_full_flow(api, scene_id):
 
     status = api.get("/api/system/status").json()
     assert status["physics_env"]["available"] is True
+
+
+def _table_obj() -> bytes:
+    """Ground plane, two posts, a slab on the posts and a block on the slab (z-up OBJ)."""
+    from part_b.tests.test_import import I, boxes_mesh, to_obj
+
+    boxes = [([0, 0, -0.05], [10, 10, 0.1], I),          # ground (dropped)
+             ([-1.2, 0, 0.75], [0.3, 1.5, 1.5], I),      # post A -> block_001
+             ([1.2, 0, 0.75], [0.3, 1.5, 1.5], I),       # post B -> block_002
+             ([0, 0, 1.6], [3.0, 1.5, 0.2], I),          # slab   -> block_003
+             ([0.3, 0, 1.9], [0.4, 0.4, 0.4], I)]        # block on slab -> block_004
+    v, f = boxes_mesh(boxes)
+    return to_obj(v, f)
+
+
+def test_import_obj_then_analyse(api):
+    res = api.post("/api/scenes/import", files={"file": ("table.obj", _table_obj(), "text/plain")},
+                   data={"fixed_ids": "block_001,block_002"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    sid = body["scene_id"]
+    assert sid.startswith("import-table-")
+    assert body["source"] == "imported"
+    assert body["settle"]["status"] == "CONVERGED"
+    assert len(body["blocks"]) == 4 and len(body["import"]["dropped"]) == 1
+
+    labels = {r["removed_block_id"]: r["label"] for r in api.post(f"/api/scenes/{sid}/keystones").json()["blocks"]}
+    assert labels["block_001"] == "KEYSTONE" and labels["block_002"] == "KEYSTONE"
+    assert labels["block_004"] == "SAFE_UNDER_TEST"
+
+    v = api.post(f"/api/scenes/{sid}/extract-voids", json={"voxel": 0.1, "observation": "full_geometry"}).json()
+    assert v["cavities"], "space under the slab should be a cavity"
+    st = api.post("/api/structural", json={"scene_id": sid, "block_id": "block_003"}).json()
+    assert st["target_status"] == "NOT_ASSESSABLE"
+
+
+def test_import_rejects_bad_files(api):
+    assert api.post("/api/scenes/import", files={"file": ("x.fbx", b"abc", "application/octet-stream")}).status_code == 422
+    assert api.post("/api/scenes/import", files={"file": ("x.json", b"{not json", "application/json")}).status_code == 422

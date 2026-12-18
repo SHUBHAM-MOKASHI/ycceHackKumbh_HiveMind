@@ -13,6 +13,7 @@ export const API_ENDPOINTS = Object.freeze({
   ROUTE: '/api/route',
   SCENES: '/api/scenes',
   SCENES_GENERATE: '/api/scenes/generate',
+  SCENES_IMPORT: '/api/scenes/import',
   SYSTEM_STATUS: '/api/system/status',
 })
 
@@ -390,4 +391,17 @@ export async function postKeystones(sceneId, signal) {
 
 export async function getSystemStatus(signal) {
   return requestJson(API_ENDPOINTS.SYSTEM_STATUS, { method: 'GET', signal }, 5000)
+}
+
+/**
+ * Uploads block JSON, OBJ/STL/PLY meshes or XYZ/CSV/PLY point clouds; the backend approximates
+ * each part by a box and settles the scene (IMPORTED provenance).
+ */
+export async function importScene(file, { upAxis = 'z', fixedIds = '', fixGroundContact = false } = {}, signal) {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('up_axis', upAxis)
+  formData.append('fixed_ids', fixedIds)
+  formData.append('fix_ground_contact', String(Boolean(fixGroundContact)))
+  return requestJson(API_ENDPOINTS.SCENES_IMPORT, { method: 'POST', body: formData, signal }, LONG_TIMEOUTS_MS.GENERATE)
 }

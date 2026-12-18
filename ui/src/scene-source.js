@@ -57,7 +57,10 @@ export function sceneFromPayload(payload) {
     sceneId: payload.scene_id,
     blocks,
     settleStatus: settle,
-    label: `${BACKEND_SCENE_PROVENANCE} · synthetic ${kind} scene ${payload.scene_id} (settle ${settle})`,
+    label:
+      payload.source === 'imported'
+        ? `IMPORTED · ${payload.scene_id}, parts approximated by boxes (settle ${settle})`
+        : `${BACKEND_SCENE_PROVENANCE} · synthetic ${kind} scene ${payload.scene_id} (settle ${settle})`,
     warnings: settle === 'CONVERGED' ? [] : [`Scene settle status is ${settle}; results may be unreliable.`],
   }
 }

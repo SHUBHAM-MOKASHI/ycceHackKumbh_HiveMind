@@ -76,3 +76,9 @@ test('target source mapping and risk helpers', () => {
     { w: 'RED' },
   )
 })
+
+test('imported scenes are labelled IMPORTED, not synthetic', () => {
+  const s = sceneFromPayload({ scene_id: 'import-table-1', source: 'imported', settle: { status: 'CONVERGED' }, blocks: [block('a')] })
+  assert.match(s.label, /^IMPORTED/)
+  assert.doesNotMatch(s.label, /synthetic/)
+})

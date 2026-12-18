@@ -8,6 +8,7 @@ import {
   INPUT_PROVENANCE,
   generateScene,
   getScene,
+  importScene,
   getScenes,
   isMockMode,
   loadLocalFixture,
@@ -291,6 +292,7 @@ function startApp() {
   let sceneNotice = null
   let sceneVoids = null
   let sceneKeystones = null
+  let sceneImportInfo = null
   let routeEntryHoles = []
   const cleanups = []
   const listen = (target, type, handler) => {
@@ -987,6 +989,8 @@ function startApp() {
       onGenerate: handleGenerateScene,
       onKeystones: handleKeystones,
       onExtractVoids: handleExtractVoids,
+      onImport: handleImportScene,
+      importInfo: sceneImportInfo,
     })
   }
 
@@ -1018,6 +1022,7 @@ function startApp() {
     sceneRevision += 1
     sceneVoids = null
     sceneKeystones = null
+    sceneImportInfo = null
     routeEntryHoles = []
     lastRemovalResult = null
     lastRemovalError = null
@@ -1073,6 +1078,16 @@ function startApp() {
       const res = await getScenes().catch(() => null)
       if (Array.isArray(res?.scenes)) sceneList = res.scenes
       sceneNotice = sceneNotice || `Generated and settled ${currentSceneId}. Run keystone analysis next.`
+    })
+
+  const handleImportScene = (file, opts) =>
+    runSceneTask('import', async () => {
+      const payload = await importScene(file, opts)
+      loadScenePayload(payload)
+      sceneImportInfo = payload.import || null
+      const res = await getScenes().catch(() => null)
+      if (Array.isArray(res?.scenes)) sceneList = res.scenes
+      sceneNotice = sceneNotice || `Imported and settled ${currentSceneId}. Run keystone analysis next.`
     })
 
   const handleKeystones = () =>
