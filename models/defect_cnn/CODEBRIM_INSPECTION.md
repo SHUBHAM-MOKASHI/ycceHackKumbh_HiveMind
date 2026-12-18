@@ -140,3 +140,47 @@ Most boxes are a small part of a large photograph. Classifying the whole image r
 - Looking at the top pairs: several are the same surface photographed twice (for example 975/995, 967/975, 216/238, 512/536). Others are only similar-looking plain concrete (for example 471/703, 452/679). Whole-image correlation alone is too crude to define groups.
 
 **Consequence.** A per-image split leaks same-surface views between train and test, so scores on such a test set will likely be optimistic. Grouping needs a stronger same-scene test (for example local-feature matching) or an external split. No training has been run.
+
+## 8. Structure grouping for leakage-safe splits (2026-12-19)
+
+CODEBRIM gives no structure or bridge ID, so overlapping photos of the same surface are linked by
+local-feature matching (`codebrim_groups.py`) and merged into groups that are never split across
+train, validation and test.
+
+| Item | Value |
+|---|---|
+| Images | 1,017 source images of the m10/s512 crop build |
+| Pairs checked | all 516,636 (no shortlist: the thumbnail shortlist missed 54–62 % of true links on a probe) |
+| Features | ORB, 1,500 per image, CLAHE grayscale, long side 768 px |
+| Link rule | ratio 0.8, RANSAC 6 px, ≥ 30 inliers, inlier box ≥ 0.05 of both images |
+| Result | 669 links, 546 groups, 385 singletons, largest group 60 images (352 crops, 6.7 % of crops) |
+
+Calibration (visual check of 16 random pairs per band, plus component sizes):
+
+| Inliers | Pairs (spread ≥ 0.05) | Visual check | Largest component if used as threshold |
+|---|---|---|---|
+| 20–29 | 162 | not inspected | 336 (T=20) — false links chain groups together |
+| 30–39 | 70 | about half the same spot; false ones mostly blank concrete, one hub image (605) | 60 |
+| 40–49 | 50 | about 3 in 4 the same spot; one false (hub image 617) | 46 |
+
+A false link only merges two groups (worse split balance, no leakage); a missed link lets the same
+surface appear in train and test. The lower threshold (30) was therefore chosen.
+
+Limits:
+* Groups capture *overlapping views*, not bridges: two photos of different spots on the same bridge
+  stay in different groups. Leakage through same-bridge appearance (lighting, concrete, camera) is
+  reduced, not removed. Test metrics should be read with this in mind.
+* Some photos carry a camera date stamp; matches on it can create false links (seen at low inlier
+  counts). Not masked.
+
+Manifest rebuilt with groups (same crops and counts as §7):
+
+```bash
+python -m models.defect_cnn.codebrim_groups --images <original_dataset/images> \
+    --only-from D:/datasets/codebrim/manifest_m10_s512_crops_meta.csv --out D:/datasets/codebrim/groups_all_t30.csv
+python -m models.defect_cnn.codebrim --root <original_dataset> --crops D:/datasets/codebrim/crops_m10_s512_g30 \
+    --manifest D:/datasets/codebrim/manifest_m10_s512_g30.csv --max-side 512 --skip-size-mismatch \
+    --groups D:/datasets/codebrim/groups_all_t30.csv
+```
+
+The groups CSV and manifest stay with the dataset (non-commercial licence), not in the repository.

@@ -252,9 +252,8 @@ def codebrim_manifest(
             rgb = image.convert("RGB")
         stats["images_used"] += 1
         if groups is not None:
-            if annotation.filename not in groups:
-                raise AdapterError(f"{annotation.filename} is not in {groups_csv}; rebuild the groups for this image set")
-            structure_id = groups[annotation.filename]
+            # Checked when a crop is written: an image whose boxes are all skipped needs no group.
+            structure_id = groups.get(annotation.filename)
         else:
             structure_id = structure_id_for(annotation.filename, group_block)
         for box in annotation.boxes:
@@ -270,6 +269,8 @@ def codebrim_manifest(
             if min(right - left, bottom - top) < min_side_px:
                 stats["skipped_too_small"] += 1
                 continue
+            if structure_id is None:
+                raise AdapterError(f"{annotation.filename} is not in {groups_csv}; rebuild the groups for this image set")
             crop = rgb.crop((left, top, right, bottom))
             if max_side_px is not None and max(crop.size) > max_side_px:
                 scale = max_side_px / max(crop.size)

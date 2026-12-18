@@ -5,19 +5,24 @@ CODEBRIM_INSPECTION.md section 7). This module links two images only when local 
 agree on a single geometric mapping between them:
 
 1. ORB keypoints on a contrast-equalised grayscale copy (long side ``long_side`` px).
-2. Shortlist: for each image, the ``top_k`` most similar images by 32x32 thumbnail
-   correlation. Checking every pair is quadratic; the shortlist's recall is measured
-   separately on a brute-force probe (see the report), not assumed.
+2. Pairs: every pair by default (``top_k=0``). A thumbnail-correlation shortlist (``top_k > 0``)
+   is available but missed 54-62 % of true links on a brute-force probe, so it is not the default.
 3. Lowe ratio test, then a RANSAC homography. A pair is linked if it has at least
    ``min_inliers`` inliers whose bounding box covers at least ``min_spread`` of both images.
-   The threshold must be calibrated on random (mostly unrelated) pairs.
+   Calibrated on CODEBRIM (1,017 source images, all 516,636 pairs, 2026-12-19): links of
+   40-49 inliers were mostly the same spot on visual check, 30-39 about half, and the largest
+   component stops growing quickly from 30 up. A false link only merges groups (worse split
+   balance, no leakage); a missed link leaks, so the lower threshold 30 with spread 0.05 is used.
 4. Linked images are merged transitively (union-find). Each component is one group.
 
 Output CSV: image, group_id, group_size. ``codebrim_manifest(groups_csv=...)`` uses it as
 ``structure_id``. Requires ``opencv-python-headless`` (only this module imports cv2).
 
     python -m models.defect_cnn.codebrim_groups --images <original_dataset/images> \\
-        --only-from <manifest_crops_meta.csv> --out <groups.csv> --min-inliers 40
+        --only-from <manifest_crops_meta.csv> --out <groups.csv>
+    # or reuse saved pair results (rows i, j, matches, inliers, spread_i, spread_j over sorted names):
+    python -m models.defect_cnn.codebrim_groups --images <...> --only-from <...> --out <groups.csv> \
+        --from-pairs <pairs.npy>
 """
 
 from __future__ import annotations
@@ -32,8 +37,10 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-LONG_SIDE = 1024
-N_FEATURES = 3000
+LONG_SIDE = 768
+N_FEATURES = 1500
+MIN_INLIERS = 30
+MIN_SPREAD = 0.05
 RATIO = 0.8
 RANSAC_PX = 6.0
 
@@ -161,23 +168,40 @@ def _job(pair):
     return i, j, r
 
 
-def run(images_dir: str, names: Sequence[str], out_csv: str, top_k: int = 50, min_inliers: int = 40,
-        min_spread: float = 0.02, workers: int = 4, extra_pairs: Optional[Sequence[Tuple[int, int]]] = None) -> dict:
+def results_from_pairs(path: str, n_names: int) -> List[Tuple[int, int, Dict[str, float]]]:
+    """Load saved verification rows (i, j, matches, inliers, spread_i, spread_j)."""
+    arr = np.load(path)
+    if arr.ndim != 2 or arr.shape[1] != 6:
+        raise ValueError(f"{path}: expected rows of 6 values, got shape {arr.shape}")
+    if len(arr) and int(arr[:, :2].max()) >= n_names:
+        raise ValueError(f"{path}: pair index exceeds the {n_names} images given; names must match the saved run")
+    return [(int(i), int(j), {"matches": int(m), "inliers": int(k), "spread_a": float(a), "spread_b": float(b)})
+            for i, j, m, k, a, b in arr]
+
+
+def run(images_dir: str, names: Sequence[str], out_csv: str, top_k: int = 0, min_inliers: int = MIN_INLIERS,
+        min_spread: float = MIN_SPREAD, workers: int = 4, extra_pairs: Optional[Sequence[Tuple[int, int]]] = None,
+        from_pairs: Optional[str] = None) -> dict:
     import multiprocessing as mp
 
     t0 = time.time()
-    thumbs, kps, descs, sizes = extract([os.path.join(images_dir, n) for n in names])
-    t_feat = time.time() - t0
-    pairs = shortlist(thumbs, top_k)
-    if extra_pairs:
-        pairs = sorted(set(pairs) | {(min(a, b), max(a, b)) for a, b in extra_pairs})
-    results = []
-    if workers > 1:
-        with mp.Pool(workers, initializer=_init, initargs=(kps, descs, sizes)) as pool:
-            results = list(pool.imap_unordered(_job, pairs, chunksize=64))
+    t_feat = 0.0
+    if from_pairs:
+        results = results_from_pairs(from_pairs, len(names))
+        pairs = [(i, j) for i, j, _ in results]
     else:
-        _init(kps, descs, sizes)
-        results = [_job(p) for p in pairs]
+        thumbs, kps, descs, sizes = extract([os.path.join(images_dir, n) for n in names])
+        t_feat = time.time() - t0
+        n = len(names)
+        pairs = shortlist(thumbs, top_k) if top_k > 0 else [(i, j) for i in range(n) for j in range(i + 1, n)]
+        if extra_pairs:
+            pairs = sorted(set(pairs) | {(min(a, b), max(a, b)) for a, b in extra_pairs})
+        if workers > 1:
+            with mp.Pool(workers, initializer=_init, initargs=(kps, descs, sizes)) as pool:
+                results = list(pool.imap_unordered(_job, pairs, chunksize=256))
+        else:
+            _init(kps, descs, sizes)
+            results = [_job(p) for p in pairs]
     links = [(i, j) for i, j, r in results if is_link(r, min_inliers, min_spread)]
     groups = connected_groups(list(names), links)
     write_groups(out_csv, groups)
@@ -191,7 +215,7 @@ def run(images_dir: str, names: Sequence[str], out_csv: str, top_k: int = 50, mi
         "groups": len(set(groups.values())),
         "largest_group": max(sizes_hist.values()) if sizes_hist else 0,
         "singletons": sum(1 for v in sizes_hist.values() if v == 1),
-        "params": {"top_k": top_k, "min_inliers": min_inliers, "min_spread": min_spread,
+        "params": {"top_k": top_k, "all_pairs": top_k <= 0, "from_pairs": from_pairs, "min_inliers": min_inliers, "min_spread": min_spread,
                    "long_side": LONG_SIDE, "n_features": N_FEATURES, "ratio": RATIO, "ransac_px": RANSAC_PX},
         "seconds": {"features": round(t_feat, 1), "total": round(time.time() - t0, 1)},
         "groups_csv": os.path.abspath(out_csv),
@@ -206,9 +230,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--images", required=True, help="folder with the CODEBRIM images")
     parser.add_argument("--only-from", default=None, help="crops_meta CSV: group only its source images")
     parser.add_argument("--out", required=True, help="groups CSV to write")
-    parser.add_argument("--top-k", type=int, default=50)
-    parser.add_argument("--min-inliers", type=int, default=40)
-    parser.add_argument("--min-spread", type=float, default=0.02)
+    parser.add_argument("--top-k", type=int, default=0, help="0 = every pair (default); >0 = thumbnail shortlist")
+    parser.add_argument("--min-inliers", type=int, default=MIN_INLIERS)
+    parser.add_argument("--min-spread", type=float, default=MIN_SPREAD)
+    parser.add_argument("--from-pairs", default=None, help="saved verification rows (.npy) instead of matching")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     args = parser.parse_args(argv)
     if args.only_from:
@@ -216,7 +241,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             names = sorted({row["source_image"] for row in csv.DictReader(handle)})
     else:
         names = sorted(f for f in os.listdir(args.images) if f.lower().endswith(".jpg"))
-    report = run(args.images, names, args.out, args.top_k, args.min_inliers, args.min_spread, args.workers)
+    report = run(args.images, names, args.out, args.top_k, args.min_inliers, args.min_spread, args.workers,
+                 from_pairs=args.from_pairs)
     print(json.dumps(report, indent=1))
     return 0
 

@@ -127,3 +127,29 @@ class TestManifestUsesGroups(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFromPairs(unittest.TestCase):
+    def test_groups_from_saved_pairs_apply_threshold_and_spread(self):
+        import numpy as np
+
+        from models.defect_cnn.codebrim_groups import read_groups, run
+
+        names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]
+        rows = np.array([
+            [0, 1, 90, 35, 0.2, 0.3],    # linked
+            [1, 2, 90, 35, 0.01, 0.3],   # enough inliers, inliers clustered -> not linked
+            [2, 3, 60, 29, 0.5, 0.5],    # below threshold -> not linked
+        ], dtype=np.float64)
+        with tempfile.TemporaryDirectory() as tmp:
+            pairs = os.path.join(tmp, "pairs.npy")
+            np.save(pairs, rows)
+            out = os.path.join(tmp, "groups.csv")
+            report = run(tmp, names, out, from_pairs=pairs)
+            g = read_groups(out)
+            self.assertEqual(g["a.jpg"], g["b.jpg"])
+            self.assertEqual(len({g["b.jpg"], g["c.jpg"], g["d.jpg"]}), 3)
+            self.assertEqual(report["links"], 1)
+            self.assertEqual(report["params"]["min_inliers"], 30)
+            with self.assertRaises(ValueError):
+                run(tmp, names[:2], out, from_pairs=pairs)    # names do not match the saved run
