@@ -159,16 +159,25 @@ export function createStatusController({
     healthRootEl.append(retryBtn)
   }
 
+  // A render failure is logged, never thrown: it must not leave the check looking in-flight forever.
+  function renderHealthSafely() {
+    try {
+      renderHealth()
+    } catch (err) {
+      console.error('[SUB-SURFACE] System Health could not be rendered:', err)
+    }
+  }
+
   async function runCheck() {
     if (disposed || inFlight) return lastResult
     inFlight = true
     activeAbort = new AbortController()
     lastAttemptedCheckAt = new Date().toISOString()
 
-    applyBadge(NETCHECK_STATES.CHECKING, NETCHECK_LABELS[NETCHECK_STATES.CHECKING])
-    renderHealth()
-
     try {
+      applyBadge(NETCHECK_STATES.CHECKING, NETCHECK_LABELS[NETCHECK_STATES.CHECKING])
+      renderHealthSafely()
+
       const res = await checkFn({ signal: activeAbort.signal, mockMode })
       if (disposed) return res
       lastResult = res
@@ -177,10 +186,13 @@ export function createStatusController({
       }
       applyBadge(res.state, res.label)
       return res
+    } catch (err) {
+      console.error('[SUB-SURFACE] Network check failed:', err)
+      return lastResult
     } finally {
       inFlight = false
       activeAbort = null
-      if (!disposed) renderHealth()
+      if (!disposed) renderHealthSafely()
     }
   }
 

@@ -266,7 +266,11 @@ export async function loadLocalFixture(path, signal) {
     }
     const contentType = response.headers?.get?.('content-type') || ''
     if (!contentType.includes('application/json')) {
-      return { available: false, reason: `Fixture is not JSON: ${path}`, data: null }
+      // The dev server answers unknown paths with the app's index.html, so an HTML body means the file is absent.
+      const reason = contentType.includes('text/html')
+        ? `Fixture not present: ${path}. Add the JSON file under ui/public/fixtures/ to enable replay.`
+        : `Fixture is not JSON: ${path}`
+      return { available: false, reason, data: null }
     }
     const data = await response.json()
     return { available: true, reason: null, data }

@@ -79,10 +79,21 @@ export function createScene(container) {
   resizeObserver.observe(container)
   resize()
 
+  /**
+   * Lands the controls exactly on the position just set. With damping on, update() keeps
+   * decaying any orbit or pan velocity left by a drag, so a preset would drift after the click.
+   * One update with damping off clears that residual velocity.
+   */
+  function snapControls() {
+    controls.enableDamping = false
+    controls.update()
+    controls.enableDamping = true
+  }
+
   function resetCamera() {
     camera.position.set(...INITIAL_CAMERA.position)
     controls.target.set(...INITIAL_CAMERA.target)
-    controls.update()
+    snapControls()
   }
 
   function setCameraView(preset) {
@@ -97,7 +108,7 @@ export function createScene(container) {
     } else {
       camera.position.set(...INITIAL_CAMERA.position)
     }
-    controls.update()
+    snapControls()
   }
 
   function dispose() {

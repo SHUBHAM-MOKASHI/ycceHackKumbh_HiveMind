@@ -66,12 +66,20 @@ export function renderDetectionPanel(
 
   form.append(waveLabel, posLabel, fsLabel, msgBox, runBtn)
 
-  if (!mockMode && !backendReachable) {
+  if (mockMode) {
     form.append(
       el(
         'p',
         'small status-warn',
-        'Backend unavailable — live detection disabled. Use ?mock=1 for fixture replay when available.',
+        'Mock mode (?mock=1): live detection is disabled. Use "Load detection fixture" to replay local data.',
+      ),
+    )
+  } else if (!backendReachable) {
+    form.append(
+      el(
+        'p',
+        'small status-warn',
+        'Backend unavailable — live detection disabled. Start the FastAPI server, or use ?mock=1 for fixture replay.',
       ),
     )
   }
