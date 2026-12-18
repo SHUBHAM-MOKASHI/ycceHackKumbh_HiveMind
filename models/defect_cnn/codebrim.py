@@ -191,6 +191,7 @@ def codebrim_manifest(
     max_side_px: Optional[int] = None,
     allow_missing_images: bool = False,
     skip_size_mismatch: bool = False,
+    groups_csv: Optional[str] = None,
     jpeg_quality: int = 95,
 ) -> dict:
     """Write one crop per usable box and a manifest for data.py.
@@ -211,6 +212,13 @@ def codebrim_manifest(
         raise AdapterError(f"no XML files in {ann_dir}")
 
     stats: Counter = Counter()
+    groups: Optional[Dict[str, str]] = None
+    if groups_csv is not None:
+        if group_block > 1:
+            raise AdapterError("use either groups_csv or group_block, not both")
+        from models.defect_cnn.codebrim_groups import read_groups
+
+        groups = read_groups(groups_csv)
     missing: List[str] = []
     size_mismatch: List[dict] = []
     rows: List[dict] = []
@@ -243,7 +251,12 @@ def codebrim_manifest(
                 )
             rgb = image.convert("RGB")
         stats["images_used"] += 1
-        structure_id = structure_id_for(annotation.filename, group_block)
+        if groups is not None:
+            if annotation.filename not in groups:
+                raise AdapterError(f"{annotation.filename} is not in {groups_csv}; rebuild the groups for this image set")
+            structure_id = groups[annotation.filename]
+        else:
+            structure_id = structure_id_for(annotation.filename, group_block)
         for box in annotation.boxes:
             stats["boxes_total"] += 1
             labels = box_labels(box)
@@ -307,6 +320,7 @@ def codebrim_manifest(
             "max_side_px": max_side_px,
             "jpeg_quality": jpeg_quality,
             "skip_size_mismatch": skip_size_mismatch,
+            "groups_csv": os.path.abspath(groups_csv) if groups_csv else None,
         },
         "counts": dict(stats),
         "missing_images": len(missing),
@@ -406,6 +420,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--group-block", type=int, default=1)
     parser.add_argument("--max-side", type=int, default=None)
     parser.add_argument("--allow-missing-images", action="store_true")
+    parser.add_argument("--groups", default=None, help="groups CSV from codebrim_groups (sets structure_id)")
     parser.add_argument("--skip-size-mismatch", action="store_true",
                         help="exclude (and list) images whose pixel size differs from the XML instead of failing")
     args = parser.parse_args(argv)
@@ -420,6 +435,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_side_px=args.max_side,
         allow_missing_images=args.allow_missing_images,
         skip_size_mismatch=args.skip_size_mismatch,
+        groups_csv=args.groups,
     )
     print(json.dumps(report, indent=2))
     return 0
