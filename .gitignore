@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Frontend
+node_modules/
+ui/dist/
+*.tsbuildinfo
+
+# Verification / temporary browser profiles & logs
+**/_chrome_profile/
+*.log
+*.tmp
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
