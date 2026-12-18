@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SUB-SURFACE · Rescue Route Lab (development harness)</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/reconstruction/recon.css" />
+    <style>
+      .harness { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100vh; }
+      .harness-side { overflow: auto; padding: 12px; background: var(--bg-secondary); border-right: 1px solid var(--border); }
+      .harness-view { position: relative; min-height: 0; }
+      #viewport { width: 100%; height: 100%; }
+      .harness-note { font-size: 0.75rem; color: var(--text-secondary); }
+    </style>
+  </head>
+  <body>
+    <div class="harness">
+      <aside class="harness-side" aria-label="Route lab controls">
+        <p class="harness-note">DEVELOPMENT HARNESS. Not the command-centre workspace. Loads fixtures generated from the synthetic benchmark code.</p>
+        <div class="recon-actions" style="flex-wrap: wrap">
+          <button type="button" class="vp-btn" id="load-passage">Load synthetic passage</button>
+          <button type="button" class="vp-btn" id="load-blocked">Load blocked wall</button>
+          <button type="button" class="vp-btn" id="load-photo">Load relative photo</button>
+          <button type="button" class="vp-btn" id="edit-wall">Move right wall (edit)</button>
+        </div>
+        <p id="load-status" class="small muted" role="status"></p>
+        <div id="route-panel"></div>
+      </aside>
+      <main class="harness-view">
+        <div id="viewport" aria-label="Route viewport"></div>
+      </main>
+    </div>
+    <script type="module" src="/dev/route-lab.js"></script>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { downsampleWaveform, normalizeDetectionResponse } from '../src/detection.js'
+import { downsampleWaveform, normalizeAcousticLocalizationResponse, normalizeDetectionResponse } from '../src/detection.js'
 import { createSensorLayer } from '../src/sensors3d.js'
 import { createDetectionLayer } from '../src/cloud.js'
 import { DECISION_ENUM } from '../src/contracts.js'
@@ -152,5 +152,42 @@ test('postDetect handles backend unavailable and NOT_COMPUTABLE cleanly', async 
     )
   } finally {
     globalThis.fetch = orig
+  }
+})
+
+test('normalizeAcousticLocalizationResponse maps SURVIVOR CANDIDATE, cloud, uncertainty, and eligibility', () => {
+  const res = normalizeAcousticLocalizationResponse({
+    status: 'OK',
+    decision: 'SURVIVOR CANDIDATE',
+    reason_code: 'CANDIDATE_CONSISTENT',
+    reason: 'Coherent TDOA evidence.',
+    claim: 'Sound-producing source candidate for human review.',
+    estimate: { x_m: 3.0, y_m: 2.0, z_m: 0.5, sigma_m: { x: 0.1, y: 0.1, z: 0.2 }, residual_rms_m: 0.01, residual_rms_s: 0.00001 },
+    cloud: [{ x_m: 3.0, y_m: 2.0, z_m: 0.5, likelihood: 1.0 }],
+    rules: { R1_residual: { passed: true }, R2_buried_inside_volume: { passed: true }, R3_leave_one_sensor_out: { passed: true } },
+    tdoa: { valid_pairs: 10, total_pairs: 10 },
+    route_target_eligibility: { eligible: true, reasons: [] },
+  })
+  assert.equal(res.decision, 'SURVIVOR CANDIDATE')
+  assert.deepEqual(res.estimate.pos, [3.0, 2.0, 0.5])
+  assert.deepEqual(res.estimate.ellipsoidAxes, [0.1, 0.1, 0.2])
+  assert.equal(res.cloud.length, 1)
+  assert.equal(res.routeTargetEligibility.eligible, true)
+})
+
+test('normalizeAcousticLocalizationResponse clears estimate/cloud on DECOY REJECTED, NO SOURCE, and MIRROR_AMBIGUITY', () => {
+  for (const [decision, code] of [['DECOY REJECTED', 'RULES_FAILED'], ['NO SOURCE', 'NO_COHERENT_EVENT'], ['NOT COMPUTABLE', 'MIRROR_AMBIGUITY']]) {
+    const res = normalizeAcousticLocalizationResponse({
+      status: decision === 'NOT COMPUTABLE' ? 'NOT_COMPUTABLE' : 'OK',
+      decision,
+      reason_code: code,
+      estimate: { x_m: 1, y_m: 1, z_m: 1 },
+      cloud: [{ x_m: 1, y_m: 1, z_m: 1, likelihood: 1 }],
+      route_target_eligibility: { eligible: false, reasons: ['not SURVIVOR CANDIDATE'] },
+    })
+    assert.equal(res.estimate, null)
+    assert.equal(res.cloud.length, 0)
+    assert.equal(res.reasonCode, code)
+    assert.equal(res.routeTargetEligibility.eligible, false)
   }
 })

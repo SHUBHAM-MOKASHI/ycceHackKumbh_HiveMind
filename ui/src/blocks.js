@@ -84,6 +84,7 @@ export function createBlockSet(scene, blockData) {
       initialRisk,
       currentRisk: initialRisk,
       fadeMaterial: null,
+      fadeOpacity: 1,
       removed: false,
     })
   }
@@ -107,6 +108,8 @@ export function createBlockSet(scene, blockData) {
     if (id === null || id === undefined) return
     const entry = entries.get(id)
     if (!entry) throw new Error(`Cannot select unknown block ${id}`)
+    // Hidden (toggled off, or removed by a simulation) blocks can never become the selection.
+    if (!entry.mesh.visible) return
     const edges = new THREE.EdgesGeometry(entry.mesh.geometry)
     const material = new THREE.LineBasicMaterial({ color: OUTLINE_COLOUR })
     outline = new THREE.LineSegments(edges, material)
@@ -122,13 +125,23 @@ export function createBlockSet(scene, blockData) {
     if (!visible) select(null)
   }
 
+  /** Applies the global transparency toggle and any per-block fade to one material. */
+  function applyOpacity(material, fadeOpacity) {
+    const translucent = fadeOpacity < 1 || globalTransparent
+    material.transparent = translucent
+    material.opacity = globalTransparent ? Math.min(fadeOpacity, TRANSPARENT_OPACITY) : fadeOpacity
+    material.depthWrite = !translucent
+    material.needsUpdate = true
+  }
+
   function setTransparent(transparent) {
-    globalTransparent = transparent
+    globalTransparent = Boolean(transparent)
     for (const material of Object.values(materials)) {
-      material.transparent = transparent
-      material.opacity = transparent ? TRANSPARENT_OPACITY : 1
-      material.depthWrite = !transparent
-      material.needsUpdate = true
+      applyOpacity(material, 1)
+    }
+    // Blocks that were faded by a removal animation own a private material; keep them in step too.
+    for (const entry of entries.values()) {
+      if (entry.fadeMaterial) applyOpacity(entry.fadeMaterial, entry.fadeOpacity)
     }
   }
 
@@ -145,14 +158,12 @@ export function createBlockSet(scene, blockData) {
     }
     entry.removed = false
     entry.mesh.visible = globalVisible
+    entry.fadeOpacity = clamped
     if (!entry.fadeMaterial) {
       entry.fadeMaterial = materials[entry.currentRisk].clone()
       entry.mesh.material = entry.fadeMaterial
     }
-    entry.fadeMaterial.transparent = clamped < 1 || globalTransparent
-    entry.fadeMaterial.opacity = globalTransparent ? Math.min(clamped, TRANSPARENT_OPACITY) : clamped
-    entry.fadeMaterial.depthWrite = !(clamped < 1 || globalTransparent)
-    entry.fadeMaterial.needsUpdate = true
+    applyOpacity(entry.fadeMaterial, clamped)
   }
 
   /** Applies interpolated poses (Map<id, {pos, quat}>) to existing meshes without recreation. */
@@ -192,6 +203,7 @@ export function createBlockSet(scene, blockData) {
         entry.fadeMaterial.dispose()
         entry.fadeMaterial = null
       }
+      entry.fadeOpacity = 1
       entry.mesh.material = materials[entry.initialRisk]
       entry.mesh.position.set(...entry.initialPos)
       entry.mesh.quaternion.set(...entry.initialQuat)
@@ -207,6 +219,10 @@ export function createBlockSet(scene, blockData) {
       .map(({ mesh }) => mesh)
     const hits = raycaster.intersectObjects(visibleMeshes, false)
     return hits.length > 0 ? hits[0].object.userData.id : null
+  }
+
+  function getSelectedId() {
+    return selectedId
   }
 
   function getSelectedBlock() {
@@ -244,6 +260,7 @@ export function createBlockSet(scene, blockData) {
     applyPoses,
     applyRisks,
     resetAll,
+    getSelectedId,
     getSelectedBlock,
     visibleCount,
     count: entries.size,

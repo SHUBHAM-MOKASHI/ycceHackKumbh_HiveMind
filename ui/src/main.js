@@ -2,7 +2,8 @@ import './style.css'
 import { createScene, WebGLInitError } from './scene3d.js'
 import { createBlockSet, ndcFromEvent, RISK_COLOURS } from './blocks.js'
 import { DEMO_BLOCKS, DEMO_SCENE_LABEL } from './demo-scene.js'
-import { renderBlockPanel } from './panels/block.js'
+import { renderBlockInspection, renderBlockPanel } from './panels/block.js'
+import { LAYER_IDS, layerControlState, layerGroupVisible } from './layers.js'
 import {
   EXECUTION_MODES,
   INPUT_PROVENANCE,
@@ -16,9 +17,11 @@ import {
   postStructural,
 } from './api.js'
 import { mountEvaluationLab } from './lab/view.js'
+import { mountReconstructionWorkspace } from './reconstruction/workspace.js'
 import { createStatusController } from './panels/status.js'
 import { createRemovalAnimator, validateRemovalResponse } from './removal.js'
-import { normalizeDetectionResponse } from './detection.js'
+import { normalizeAcousticLocalizationResponse, normalizeDetectionResponse } from './detection.js'
+import { localizeAcoustic } from './reconstruction/api.js'
 import { createSensorLayer } from './sensors3d.js'
 import { createDetectionLayer } from './cloud.js'
 import { renderDetectionPanel } from './panels/detection.js'
@@ -121,12 +124,30 @@ function startApp() {
   const waveformPanel = requireElement('waveform-panel')
   const consoleView = requireElement('console-view')
   const labView = requireElement('lab-view')
+  const reconView = requireElement('recon-view')
+  let reconApi = null
   const netcheckBadge = requireElement('netcheck-badge')
   const modeBadge = requireElement('mode-badge')
   const healthPill = requireElement('health-pill')
   const healthPanel = requireElement('health-panel')
   const openLabFromReports = requireElement('open-lab-from-reports')
+  const overviewBlockPanel = requireElement('overview-block-panel')
+  const layerNotes = {
+    [LAYER_IDS.SENSORS]: requireElement('note-sensors'),
+    [LAYER_IDS.CLOUD]: requireElement('note-cloud'),
+    [LAYER_IDS.FORCES]: requireElement('note-forces'),
+    [LAYER_IDS.SHORING]: requireElement('note-shoring'),
+    [LAYER_IDS.ROUTE]: requireElement('note-route'),
+  }
   const controlElements = [toggleBlocks, toggleTransparent, toggleSensors, toggleCloud, toggleForces, toggleShoring, toggleRoute, resetButton, camTop, camFront, camSide]
+
+  // Every listener is registered through `listen`, so the cleanup returned below removes all of them
+  // (including on Vite hot reload) and a re-run never stacks duplicate handlers.
+  const cleanups = []
+  const listen = (target, type, handler) => {
+    target.addEventListener(type, handler)
+    cleanups.push(() => target.removeEventListener(type, handler))
+  }
 
   const mockMode = isMockMode()
   const defaultExecMode = mockMode ? EXECUTION_MODES.FIXTURE_REPLAY : EXECUTION_MODES.NOT_EXECUTED
@@ -136,7 +157,10 @@ function startApp() {
   let totalDatasets = 6
   let labApi = null
 
-  const statusController = createStatusController({
+  // Declared before the controller is created: its first render calls getContext synchronously,
+  // and that closure reads this variable. A plain `const` here threw a TDZ ReferenceError.
+  let statusController = null
+  statusController = createStatusController({
     badgeEl: netcheckBadge,
     healthRootEl: healthPanel,
     intervalMs: 10000,
@@ -171,8 +195,16 @@ function startApp() {
   const switchModule = (mod) => {
     activeModule = mod
     const isLab = mod === 'lab'
-    consoleView.hidden = isLab
+    const isRecon = mod === 'reconstruction'
+    consoleView.hidden = isLab || isRecon
     labView.hidden = !isLab
+    reconView.hidden = !isRecon
+    if (isRecon) {
+      if (!reconApi) reconApi = mountReconstructionWorkspace(reconView)
+      reconApi.show()
+    } else if (reconApi) {
+      reconApi.hide()
+    }
     for (const btn of navButtons) {
       const active = btn.dataset.module === mod
       btn.classList.toggle('active', active)
@@ -188,13 +220,13 @@ function startApp() {
   }
 
   for (const btn of navButtons) {
-    btn.addEventListener('click', () => switchModule(btn.dataset.module))
+    listen(btn, 'click', () => switchModule(btn.dataset.module))
   }
-  openLabFromReports.addEventListener('click', () => switchModule('lab'))
-  toggleNav.addEventListener('click', () => {
+  listen(openLabFromReports, 'click', () => switchModule('lab'))
+  listen(toggleNav, 'click', () => {
     appShell.classList.toggle('nav-collapsed')
   })
-  toggleDrawer.addEventListener('click', () => {
+  listen(toggleDrawer, 'click', () => {
     const collapsed = bottomDrawer.classList.toggle('collapsed')
     toggleDrawer.textContent = collapsed ? 'Expand Drawer' : 'Collapse Drawer'
   })
@@ -255,10 +287,58 @@ function startApp() {
   const routeLayer = createRouteLayer(view.scene)
   let currentSceneId = 'demo-scene'
   let sceneRevision = 1
-  const cleanups = []
-  const listen = (target, type, handler) => {
-    target.addEventListener(type, handler)
-    cleanups.push(() => target.removeEventListener(type, handler))
+
+  // One entry per Site Mapping layer checkbox. `hasData` asks the layer itself, never a cached flag.
+  const layerControls = [
+    {
+      id: LAYER_IDS.SENSORS,
+      checkbox: toggleSensors,
+      group: sensorLayer,
+      hasData: () => sensorLayer.plottedCount() > 0,
+    },
+    {
+      id: LAYER_IDS.CLOUD,
+      checkbox: toggleCloud,
+      group: detectionLayer,
+      hasData: () => detectionLayer.hasEstimate() || detectionLayer.hasCloud() || detectionLayer.hasEllipsoid(),
+    },
+    {
+      id: LAYER_IDS.FORCES,
+      checkbox: toggleForces,
+      group: forceLayer,
+      hasData: () => forceLayer.plottedCount() > 0,
+    },
+    {
+      id: LAYER_IDS.SHORING,
+      checkbox: toggleShoring,
+      group: shoringLayer,
+      hasData: () => shoringLayer.plottedCount() > 0,
+    },
+    {
+      id: LAYER_IDS.ROUTE,
+      checkbox: toggleRoute,
+      group: routeLayer,
+      hasData: () => routeLayer.hasRoute(),
+    },
+  ]
+
+  /**
+   * Re-derives every layer checkbox from the layers' real data and re-applies the checkbox
+   * state to each Three.js group. Called after anything that changes data or the scene.
+   */
+  const syncLayerControls = () => {
+    for (const entry of layerControls) {
+      const hasData = entry.hasData()
+      const state = layerControlState({ id: entry.id, hasData })
+      entry.checkbox.disabled = state.disabled
+      const note = layerNotes[entry.id]
+      note.textContent = state.note || ''
+      note.hidden = !state.note
+      entry.group.setVisible(layerGroupVisible({ checked: entry.checkbox.checked }))
+    }
+    blocks.setVisible(toggleBlocks.checked)
+    blocks.setTransparent(toggleTransparent.checked)
+    countVisible.textContent = String(blocks.visibleCount())
   }
 
   // CNN Defect Inspection local preview & backend inference state
@@ -529,6 +609,7 @@ function startApp() {
         refreshRoutePanel()
       },
     })
+    syncLayerControls()
   }
   let rescuerMassKg = DEFAULT_RESCUER_MASS_KG
   let structuralState = null
@@ -651,6 +732,7 @@ function startApp() {
       onApplyShoring: handleApplyShoring,
       onResetStructural: resetStructuralState,
     })
+    syncLayerControls()
   }
 
   // Independent source-detection state (never coupled to structural removal state)
@@ -724,7 +806,38 @@ function startApp() {
       const fixture = await loadLocalFixture('/fixtures/detection.json')
       if (seq !== detectionRequestSeq) return
       if (!fixture.available) {
-        throw new Error(fixture.reason || 'Local fixture /fixtures/detection.json is unavailable.')
+        const acRes = await fetch('/fixtures/acoustic/knock-positive.json', { cache: 'no-store' })
+        if (!acRes.ok) throw new Error(fixture.reason || 'Local detection fixture is unavailable.')
+        const acInput = await acRes.json()
+        const raw = await localizeAcoustic(acInput)
+        if (seq !== detectionRequestSeq) return
+        const acNorm = normalizeAcousticLocalizationResponse(raw)
+        if (!acNorm.valid) throw new Error(acNorm.error)
+        const sensors = (acInput.sensor_positions || []).map((p, idx) => ({
+          id: `S${idx + 1}`,
+          pos: p,
+          status: 'ACTIVE',
+          position_validated: true,
+        }))
+        const channels = (acInput.samples || []).map((s, idx) => ({
+          sensor_id: `S${idx + 1}`,
+          fs_hz: acInput.fs,
+          samples: s,
+        }))
+        applyDetectionState({
+          ...acNorm,
+          decisionInfo: {
+            decision: acNorm.decision,
+            title: acNorm.decision,
+            severity: acNorm.decision === 'SURVIVOR CANDIDATE' ? 'warning' : 'neutral',
+            note: acNorm.claim || acNorm.reason,
+          },
+          sensors,
+          channels,
+          provenance: EXECUTION_MODES.LIVE_COMPUTATION,
+          metrics: { processingTimeMs: null },
+        })
+        return
       }
       const normalized = normalizeDetectionResponse(fixture.data)
       if (!normalized.valid) throw new Error(normalized.error)
@@ -755,6 +868,7 @@ function startApp() {
       onClearDetection: clearDetectionState,
     })
     cleanupWaveform = renderWaveformPanel(waveformPanel, detectionState)
+    syncLayerControls()
   }
 
   let isSimulating = false
@@ -776,6 +890,7 @@ function startApp() {
       frames: validated.frames,
       onFade: (opacity) => {
         blocks.setBlockOpacity(validated.removedBlockId, opacity)
+        countVisible.textContent = String(blocks.visibleCount())
       },
       onFrame: (poses) => {
         blocks.applyPoses(poses)
@@ -864,13 +979,15 @@ function startApp() {
       },
       onResetScene: handleResetScene,
     })
-      const sel = blocks.getSelectedBlock()
-      drawerBlockSummary.textContent = sel
-        ? `${sel.id} (${sel.risk ?? sel.demoRisk ?? 'UNKNOWN'}) · pos [${sel.pos.map((n) => n.toFixed(2)).join(', ')}]`
-        : 'No block selected.'
-      countVisible.textContent = String(blocks.visibleCount())
-      refreshOverview()
-      refreshCnnPanel()
+
+    const sel = blocks.getSelectedBlock()
+    renderBlockInspection(overviewBlockPanel, sel)
+    drawerBlockSummary.textContent = sel
+      ? `${sel.id} (${sel.risk ?? sel.demoRisk ?? 'UNKNOWN'}) · pos [${sel.pos.map((n) => n.toFixed(2)).join(', ')}]`
+      : 'No block selected.'
+    refreshOverview()
+    refreshCnnPanel()
+    syncLayerControls()
   }
 
   // Selection: a left press and release counts as a click only if the pointer barely moved.
@@ -895,28 +1012,12 @@ function startApp() {
     refreshPanel()
   })
 
-  listen(toggleBlocks, 'change', () => {
-    blocks.setVisible(toggleBlocks.checked)
-    refreshPanel()
-  })
-  listen(toggleTransparent, 'change', () => {
-    blocks.setTransparent(toggleTransparent.checked)
-  })
-  listen(toggleSensors, 'change', () => {
-    sensorLayer.setVisible(toggleSensors.checked)
-  })
-  listen(toggleCloud, 'change', () => {
-    detectionLayer.setVisible(toggleCloud.checked)
-  })
-  listen(toggleForces, 'change', () => {
-    forceLayer.setVisible(toggleForces.checked)
-  })
-  listen(toggleShoring, 'change', () => {
-    shoringLayer.setVisible(toggleShoring.checked)
-  })
-  listen(toggleRoute, 'change', () => {
-    routeLayer.setVisible(toggleRoute.checked)
-  })
+  // Every layer checkbox goes through the same sync, so the group, the checkbox and the counts agree.
+  listen(toggleBlocks, 'change', () => refreshPanel())
+  listen(toggleTransparent, 'change', () => syncLayerControls())
+  for (const entry of layerControls) {
+    listen(entry.checkbox, 'change', () => syncLayerControls())
+  }
   listen(resetButton, 'click', () => {
     view.resetCamera()
   })
@@ -930,6 +1031,12 @@ function startApp() {
       document.exitFullscreen?.().catch(() => {})
     }
   })
+  // The button label must follow the real state, including Esc and browser-driven exits.
+  const syncFullscreenLabel = () => {
+    camFullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
+  }
+  listen(document, 'fullscreenchange', syncFullscreenLabel)
+  syncFullscreenLabel()
 
   refreshPanel()
   refreshStructuralPanel()

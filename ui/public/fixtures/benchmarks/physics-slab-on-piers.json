@@ -1,0 +1,111 @@
+{
+ "contract": "SUBSURFACE.structural_scene",
+ "contract_version": "1.0",
+ "scene_id": "SYNTH-SLAB-ON-PIERS",
+ "scene_revision": 0,
+ "scale": {
+  "status": "OPERATOR_ESTIMATED",
+  "reason": "synthetic benchmark; metres by construction"
+ },
+ "source_cloud_sha256": null,
+ "analysis_mode": "SYNTHETIC_BENCHMARK",
+ "units": "m",
+ "regions": [],
+ "evidence": [],
+ "objects": [
+  {
+   "id": "PIER-L",
+   "type": "column",
+   "position": [
+    -1.5,
+    0.0,
+    0.5
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    0.6,
+    0.6,
+    1.0
+   ],
+   "provenance": "SYNTHETIC_BENCHMARK",
+   "verification_status": "UNVERIFIED",
+   "material": "benchmark material",
+   "density_kg_m3": null,
+   "mass_kg": 2000.0,
+   "friction": 0.6,
+   "fixed": false,
+   "support_conditions": [],
+   "source_images": [],
+   "notes": "synthetic physics benchmark geometry"
+  },
+  {
+   "id": "PIER-R",
+   "type": "column",
+   "position": [
+    1.5,
+    0.0,
+    0.5
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    0.6,
+    0.6,
+    1.0
+   ],
+   "provenance": "SYNTHETIC_BENCHMARK",
+   "verification_status": "UNVERIFIED",
+   "material": "benchmark material",
+   "density_kg_m3": null,
+   "mass_kg": 2000.0,
+   "friction": 0.6,
+   "fixed": false,
+   "support_conditions": [],
+   "source_images": [],
+   "notes": "synthetic physics benchmark geometry"
+  },
+  {
+   "id": "SLAB",
+   "type": "slab",
+   "position": [
+    0.0,
+    0.0,
+    1.15
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    4.0,
+    2.0,
+    0.3
+   ],
+   "provenance": "SYNTHETIC_BENCHMARK",
+   "verification_status": "UNVERIFIED",
+   "material": "benchmark material",
+   "density_kg_m3": null,
+   "mass_kg": 1500.0,
+   "friction": 0.6,
+   "fixed": false,
+   "support_conditions": [],
+   "source_images": [],
+   "notes": "synthetic physics benchmark geometry"
+  }
+ ],
+ "scientific_results": "NOT_COMPUTED",
+ "limitations": [
+  "Synthetic benchmark; not validation against a real structure."
+ ]
+}

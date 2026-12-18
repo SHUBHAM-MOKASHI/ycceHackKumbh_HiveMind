@@ -70,6 +70,70 @@ function normalizeRules(rawRules) {
 }
 
 /**
+ * Normalizes a POST /api/reconstruction/scientific/acoustic/localize response
+ * into the 3D detection layer shape while preserving all scientific metadata,
+ * decoy rules, TDOA summaries, MIRROR_AMBIGUITY codes, and route_target_eligibility.
+ * Never fabricates coordinates or labels a candidate as a confirmed survivor.
+ */
+export function normalizeAcousticLocalizationResponse(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      valid: false,
+      error: 'Invalid acoustic localization response.',
+      status: 'NOT_COMPUTABLE',
+      decision: 'NOT COMPUTABLE',
+      reasonCode: 'INVALID_RESPONSE',
+      reason: 'Expected JSON object.',
+      estimate: null,
+      cloud: [],
+      rules: [],
+      tdoa: null,
+      routeTargetEligibility: { eligible: false, reasons: ['Invalid response'] },
+      assumptions: [],
+      limitations: [],
+    }
+  }
+  const decision = payload.decision || 'NOT COMPUTABLE'
+  const reasonCode = payload.reason_code || null
+  const isCandidate = decision === 'SURVIVOR CANDIDATE'
+  const estRaw = isCandidate && payload.estimate ? payload.estimate : null
+  const estimate = estRaw
+    ? {
+        pos: [estRaw.x_m, estRaw.y_m, estRaw.z_m],
+        ellipsoidAxes: estRaw.sigma_m ? [estRaw.sigma_m.x, estRaw.sigma_m.y, estRaw.sigma_m.z] : null,
+        ellipsoidQuat: [0, 0, 0, 1],
+        residualRmsS: estRaw.residual_rms_s ?? null,
+        residualRmsM: estRaw.residual_rms_m ?? null,
+        depthBelowSensorsM: estRaw.depth_below_sensor_plane_m ?? null,
+        looMaxDevM: estRaw.loo_max_deviation_m ?? null,
+      }
+    : null
+  const cloud = isCandidate && Array.isArray(payload.cloud)
+    ? payload.cloud
+        .filter((p) => p && Number.isFinite(p.x_m) && Number.isFinite(p.y_m) && Number.isFinite(p.z_m))
+        .map((p) => ({ pos: [p.x_m, p.y_m, p.z_m], weight: Number.isFinite(p.likelihood) ? p.likelihood : 0 }))
+    : []
+  return {
+    valid: true,
+    status: payload.status || 'NOT_COMPUTABLE',
+    decision,
+    reasonCode,
+    reason: payload.reason || '',
+    claim: payload.claim || null,
+    frame: payload.frame || null,
+    units: payload.units || 'm',
+    assumedSpeedMS: payload.assumed_speed_m_s ?? null,
+    estimate,
+    cloud,
+    rules: normalizeRules(payload.rules),
+    tdoa: payload.tdoa || null,
+    routeTargetEligibility: payload.route_target_eligibility || { eligible: false, reasons: ['Eligibility not supplied'] },
+    assumptions: Array.isArray(payload.assumptions) ? payload.assumptions : [],
+    limitations: Array.isArray(payload.limitations) ? payload.limitations : [],
+  }
+}
+
+/**
  * Normalizes a POST /api/detect or fixtures/detection.json response.
  * Never fabricates source coordinates, confidence scores, or arrival markers.
  */

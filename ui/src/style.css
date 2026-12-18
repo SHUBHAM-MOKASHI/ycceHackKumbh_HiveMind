@@ -523,6 +523,14 @@ h3 {
   margin: 0;
 }
 
+.toggle input:disabled {
+  cursor: not-allowed;
+}
+
+.layer-note {
+  margin: 0 0 var(--sp-1) 22px;
+}
+
 .button {
   margin-top: var(--sp-2);
   width: 100%;

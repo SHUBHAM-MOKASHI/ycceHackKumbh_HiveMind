@@ -1,0 +1,639 @@
+/* Site Reconstruction workspace. Uses the existing dark command-centre tokens (style.css). No external fonts. */
+
+/* Author display rules (e.g. display:flex) would otherwise override the hidden attribute. */
+.recon-view [hidden] {
+  display: none !important;
+}
+
+.recon-view {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-main);
+}
+
+.recon-grid {
+  --left-w: 280px;
+  --right-w: 300px;
+  --bottom-h: 210px;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
+  grid-template-rows: minmax(0, 1fr) var(--bottom-h);
+  grid-template-areas:
+    'left center right'
+    'bottom bottom bottom';
+}
+.recon-grid.left-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr) var(--right-w);
+}
+.recon-grid.left-collapsed .recon-left {
+  display: none;
+}
+.recon-grid.right-collapsed {
+  grid-template-columns: var(--left-w) minmax(0, 1fr) 0px;
+}
+.recon-grid.right-collapsed .recon-right {
+  display: none;
+}
+.recon-grid.left-collapsed.right-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
+}
+
+.recon-left { grid-area: left; }
+.recon-center { grid-area: center; }
+.recon-right { grid-area: right; }
+.recon-bottom { grid-area: bottom; }
+
+.recon-left,
+.recon-right,
+.recon-bottom {
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-secondary);
+  border-color: var(--border);
+  padding: var(--sp-3);
+}
+.recon-left { border-right: 1px solid var(--border); }
+.recon-right { border-left: 1px solid var(--border); }
+.recon-bottom { border-top: 1px solid var(--border); }
+
+.recon-section {
+  margin-bottom: var(--sp-4);
+}
+.recon-section h3,
+.recon-inspector h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.recon-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.recon-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  align-items: center;
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+.recon-toolbar select {
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+}
+
+.recon-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.recon-stage[data-mode='split'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.recon-viewport {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #0b1120;
+}
+.recon-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.recon-image-pane {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #05080f;
+}
+.recon-image-pane img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.recon-stage[data-mode='split'] .recon-image-pane {
+  border-right: 1px solid var(--border);
+}
+.recon-empty {
+  position: absolute;
+  inset: auto var(--sp-4) var(--sp-4) var(--sp-4);
+  padding: var(--sp-3);
+  background: rgba(17, 27, 44, 0.92);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.recon-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.recon-status {
+  flex: 1;
+  min-width: 200px;
+}
+.scale-badge {
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--amber);
+  border: 1px solid var(--risk-marginal);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
+.scale-badge[data-status='OPERATOR_ESTIMATED'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.recon-drop {
+  display: grid;
+  gap: var(--sp-1);
+  justify-items: start;
+  padding: var(--sp-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  font-size: 0.85rem;
+}
+.recon-drop.over,
+.recon-drop:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.recon-drop .button {
+  width: auto;
+  margin-top: var(--sp-1);
+}
+
+.recon-gallery {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.recon-thumb {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+.recon-thumb[aria-current='true'] {
+  border-color: var(--accent);
+}
+.thumb-btn {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.thumb-btn img {
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 2px;
+}
+.recon-thumb select {
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+}
+
+.recon-steps {
+  margin: 0 0 var(--sp-2);
+  padding-left: 1.2em;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+.recon-steps li.done {
+  color: var(--text-primary);
+}
+.recon-steps .button {
+  width: 100%;
+}
+.recon-section > .button {
+  width: 100%;
+}
+
+.recon-add-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.recon-add-row select {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+}
+.recon-add-row .button {
+  width: auto;
+  margin-top: 0;
+}
+
+.recon-objects {
+  list-style: none;
+  margin: var(--sp-2) 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.recon-objects li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.recon-objects li:hover,
+.recon-objects li:focus-visible {
+  background: var(--bg-elevated);
+  outline: none;
+}
+.recon-objects li.selected {
+  background: var(--bg-elevated);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.recon-layers .layer-row {
+  margin-bottom: var(--sp-1);
+}
+.recon-layers .toggle {
+  font-size: 0.82rem;
+}
+.recon-layers .recon-sub {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.recon-layers .recon-sub label.small {
+  display: grid;
+  gap: 2px;
+}
+.recon-layers select,
+.recon-scale input,
+.recon-inspector input,
+.recon-inspector select {
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.recon-scale {
+  display: grid;
+  gap: var(--sp-2);
+}
+.recon-scale .button {
+  margin-top: 0;
+}
+
+.recon-inspector {
+  display: grid;
+  gap: var(--sp-2);
+  align-content: start;
+}
+.recon-field {
+  display: grid;
+  gap: 3px;
+}
+.recon-field code {
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+.recon-inspector .triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.recon-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.recon-tabs {
+  display: flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
+.recon-tabs [aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.recon-bottom-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+.recon-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.recon-compare figure {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.recon-compare img {
+  width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+  background: #05080f;
+  border-radius: var(--radius-sm);
+}
+.recon-stats {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--sp-4);
+  margin: 0;
+  font-size: 0.82rem;
+}
+.recon-stats dt {
+  color: var(--text-secondary);
+}
+.recon-stats dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+.recon-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.recon-actions .button,
+.recon-import {
+  width: auto;
+  margin-top: 0;
+  cursor: pointer;
+}
+.recon-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.recon-table th,
+.recon-table td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.recon-logs {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.recon-view .status-warn {
+  color: var(--amber);
+}
+.recon-view .small {
+  font-size: 0.78rem;
+}
+.recon-view .muted {
+  color: var(--text-secondary);
+}
+.recon-view :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1200px) {
+  .recon-grid {
+    grid-template-columns: 240px minmax(0, 1fr) 260px;
+  }
+}
+@media (max-height: 860px) {
+  .recon-grid {
+    grid-template-rows: minmax(0, 1fr) 150px;
+  }
+}
+@media (max-width: 900px) {
+  .recon-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(360px, 1fr) auto auto;
+    grid-template-areas: 'left' 'center' 'right' 'bottom';
+    overflow: auto;
+  }
+  .recon-view {
+    overflow: auto;
+  }
+}
+
+.recon-footer select {
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+}
+
+
+/* Step-up Command Center Digital Twin styles */
+.recon-grid.drawer-collapsed {
+  grid-template-rows: minmax(0, 1fr) 36px;
+}
+
+.recon-bottom.collapsed .recon-bottom-body {
+  display: none;
+}
+
+.recon-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.recon-mode-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.recon-drawer-toggle {
+  margin-left: auto;
+}
+
+/* ---- Guided stage navigator (Photo-to-3D workflow) ---- */
+.recon-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.recon-stage-item { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid #263449; border-radius: 6px; background: #0B1120; }
+.recon-stage-item .stage-btn { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px;
+  background: none; border: 0; padding: 0; color: #F1F5F9; cursor: pointer; font: inherit; text-align: left; }
+.recon-stage-item .stage-num { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 11px; background: #162033; color: #94A3B8; }
+.recon-stage-item .stage-badge { font-size: 10px; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; border: 1px solid currentColor; }
+.recon-stage-item .stage-detail { padding-left: 30px; }
+.recon-stage-item.stage-complete .stage-badge { color: #14B8A6; }
+.recon-stage-item.stage-complete .stage-num { background: #14B8A6; color: #080D16; }
+.recon-stage-item.stage-partial .stage-badge { color: #F59E0B; }
+.recon-stage-item.stage-blocked .stage-badge { color: #EF4444; }
+.recon-stage-item.stage-pending .stage-badge { color: #64748B; }
+.recon-stage-item .stage-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 3px; border-radius: 4px; }
+
+/* ---- Synthetic benchmark banner (must never look like the photographed site) ---- */
+.recon-banner { margin: 0 0 6px; padding: 6px 10px; border: 1px dashed #F59E0B; border-radius: 6px;
+  color: #F59E0B; font-size: 12px; letter-spacing: .04em; background: rgba(245, 158, 11, .08); }
+.recon-banner[hidden] { display: none; }
+
+/* ---- Persistent hosts for the route and removal panels ---- */
+.recon-host { min-height: 0; }
+.recon-host-routes .recon-route-form, .recon-host-removal > div { max-width: 920px; }
+.recon-science .status-ok { color: #14B8A6; }
+.recon-science table + table { margin-top: 12px; }
+
+/* Taller analysis drawer on large screens so route and removal results are readable without scrolling. */
+@media (min-height: 901px) {
+  .recon-grid { --bottom-h: 320px; }
+}
+
+/* ---- Resizable splitters ---- */
+.recon-resizer-x {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 20;
+  background: transparent;
+}
+.recon-resizer-x:hover,
+.recon-resizer-x.active {
+  background: rgba(34, 211, 238, 0.35);
+}
+.recon-resizer-y {
+  height: 6px;
+  cursor: row-resize;
+  background: transparent;
+  border-top: 1px solid var(--border);
+  margin: -1px 0 0;
+}
+.recon-resizer-y:hover,
+.recon-resizer-y.active {
+  background: rgba(34, 211, 238, 0.35);
+}
+
+/* ---- Floating camera toolbar inside 3D viewport ---- */
+.recon-floating-cam {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(11, 17, 32, 0.9);
+  border: 1px solid #263449;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.recon-floating-cam .vp-btn {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+}
+
+/* ---- Route comparison & removal playback enhancements ---- */
+.recon-compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.recon-verdict-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+}
+.recon-verdict-badge.warn { color: #F59E0B; background: rgba(245, 158, 11, 0.12); }
+.recon-verdict-badge.critical { color: #EF4444; background: rgba(239, 68, 68, 0.12); }
+.recon-verdict-badge.ok { color: #14B8A6; background: rgba(20, 184, 166, 0.12); }
+.recon-playback-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  margin: 8px 0;
+  border: 1px solid #263449;
+  border-radius: 6px;
+  background: #0B1120;
+}
+.recon-playback-bar input[type='range'] {
+  flex: 1;
+  min-width: 140px;
+}
+.recon-contacts-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #263449;
+}

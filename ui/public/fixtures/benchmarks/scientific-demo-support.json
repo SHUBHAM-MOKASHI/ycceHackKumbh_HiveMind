@@ -1,0 +1,72 @@
+{
+  "contract": "SUBSURFACE.structural_scene",
+  "contract_version": "1.0",
+  "scene_id": "SYNTH-SUPPORT",
+  "scene_revision": 0,
+  "scale": {
+    "status": "OPERATOR_ESTIMATED",
+    "reason": "synthetic benchmark; metres by construction"
+  },
+  "source_cloud_sha256": null,
+  "analysis_mode": "SYNTHETIC_BENCHMARK",
+  "units": "m",
+  "regions": [],
+  "evidence": [],
+  "objects": [
+    {
+      "id": "COL-A",
+      "type": "column",
+      "position": [1.0, 2.0, 1.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "dimensions": [0.4, 0.4, 2.0],
+      "provenance": "SYNTHETIC_BENCHMARK",
+      "verification_status": "UNVERIFIED",
+      "material": "benchmark material",
+      "density_kg_m3": null,
+      "mass_kg": 800.0,
+      "friction": 0.6,
+      "fixed": false,
+      "support_conditions": ["ground"],
+      "source_images": [],
+      "notes": "synthetic benchmark geometry"
+    },
+    {
+      "id": "COL-B",
+      "type": "column",
+      "position": [5.0, 2.0, 1.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "dimensions": [0.4, 0.4, 2.0],
+      "provenance": "SYNTHETIC_BENCHMARK",
+      "verification_status": "UNVERIFIED",
+      "material": "benchmark material",
+      "density_kg_m3": null,
+      "mass_kg": 800.0,
+      "friction": 0.6,
+      "fixed": false,
+      "support_conditions": ["ground"],
+      "source_images": [],
+      "notes": "synthetic benchmark geometry"
+    },
+    {
+      "id": "SLAB",
+      "type": "slab",
+      "position": [3.0, 2.0, 2.1],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "dimensions": [4.4, 1.6, 0.2],
+      "provenance": "SYNTHETIC_BENCHMARK",
+      "verification_status": "UNVERIFIED",
+      "material": "benchmark material",
+      "density_kg_m3": null,
+      "mass_kg": 2400.0,
+      "friction": 0.6,
+      "fixed": false,
+      "support_conditions": ["COL-A", "COL-B"],
+      "source_images": [],
+      "notes": "synthetic benchmark geometry"
+    }
+  ],
+  "scientific_results": "NOT_COMPUTED",
+  "limitations": [
+    "Synthetic benchmark; not validation against a real structure."
+  ]
+}

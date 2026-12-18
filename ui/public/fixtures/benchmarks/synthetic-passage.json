@@ -1,0 +1,85 @@
+{
+ "contract": "SUBSURFACE.structural_scene",
+ "contract_version": "1.0",
+ "scene_id": "SYNTH-PASSAGE-1.0M",
+ "scene_revision": 0,
+ "scale": {
+  "status": "OPERATOR_ESTIMATED",
+  "reason": "synthetic benchmark; metres by construction"
+ },
+ "source_cloud_sha256": null,
+ "analysis_mode": "SYNTHETIC_BENCHMARK",
+ "units": "m",
+ "regions": [],
+ "evidence": [],
+ "objects": [
+  {
+   "id": "WALL-L",
+   "type": "wall",
+   "position": [
+    1.25,
+    2.0,
+    1.5
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    2.5,
+    0.2,
+    3.0
+   ],
+   "provenance": "SYNTHETIC_BENCHMARK",
+   "verification_status": "UNVERIFIED",
+   "material": "benchmark material",
+   "density_kg_m3": null,
+   "mass_kg": null,
+   "friction": 0.6,
+   "fixed": true,
+   "support_conditions": [
+    "ground"
+   ],
+   "source_images": [],
+   "notes": "synthetic benchmark geometry"
+  },
+  {
+   "id": "WALL-R",
+   "type": "wall",
+   "position": [
+    4.75,
+    2.0,
+    1.5
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    2.5,
+    0.2,
+    3.0
+   ],
+   "provenance": "SYNTHETIC_BENCHMARK",
+   "verification_status": "UNVERIFIED",
+   "material": "benchmark material",
+   "density_kg_m3": null,
+   "mass_kg": null,
+   "friction": 0.6,
+   "fixed": true,
+   "support_conditions": [
+    "ground"
+   ],
+   "source_images": [],
+   "notes": "synthetic benchmark geometry"
+  }
+ ],
+ "scientific_results": "NOT_COMPUTED",
+ "limitations": [
+  "Synthetic benchmark; not validation against a real structure."
+ ]
+}

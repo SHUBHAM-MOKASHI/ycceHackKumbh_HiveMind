@@ -51,6 +51,9 @@
           <button type="button" class="nav-item" data-module="lab" role="tab" aria-selected="false">
             <span class="nav-code">07</span><span class="nav-label">Evaluation Lab</span>
           </button>
+          <button type="button" class="nav-item" data-module="reconstruction" role="tab" aria-selected="false">
+            <span class="nav-code">09</span><span class="nav-label">Site Reconstruction</span>
+          </button>
           <button type="button" class="nav-item" data-module="reports" role="tab" aria-selected="false">
             <span class="nav-code">08</span><span class="nav-label">Reports &amp; Settings</span>
           </button>
@@ -83,6 +86,10 @@
                 <h2>Mission Overview</h2>
                 <div id="overview-panel"></div>
               </section>
+              <section class="card">
+                <h2>Selected Block</h2>
+                <div id="overview-block-panel"></div>
+              </section>
             </div>
 
             <div id="mod-detection" class="module-panel" hidden>
@@ -102,13 +109,19 @@
                   <dd id="count-visible">—</dd>
                 </dl>
                 <h3>3D Layer Visibility</h3>
+                <p class="small muted">Analysis layers stay disabled until their analysis has produced data.</p>
                 <label class="toggle"><input type="checkbox" id="toggle-blocks" checked data-requires-webgl /> Rubble blocks</label>
                 <label class="toggle"><input type="checkbox" id="toggle-transparent" data-requires-webgl /> Transparent blocks (30%)</label>
                 <label class="toggle"><input type="checkbox" id="toggle-sensors" checked data-requires-webgl /> Sensor markers</label>
+                <p id="note-sensors" class="layer-note small muted" hidden></p>
                 <label class="toggle"><input type="checkbox" id="toggle-cloud" checked data-requires-webgl /> Source &amp; likelihood cloud</label>
+                <p id="note-cloud" class="layer-note small muted" hidden></p>
                 <label class="toggle"><input type="checkbox" id="toggle-forces" checked data-requires-webgl /> Force vectors</label>
+                <p id="note-forces" class="layer-note small muted" hidden></p>
                 <label class="toggle"><input type="checkbox" id="toggle-shoring" checked data-requires-webgl /> Shoring supports</label>
+                <p id="note-shoring" class="layer-note small muted" hidden></p>
                 <label class="toggle"><input type="checkbox" id="toggle-route" checked data-requires-webgl /> Candidate extraction route</label>
+                <p id="note-route" class="layer-note small muted" hidden></p>
               </section>
             </div>
 
@@ -152,6 +165,7 @@
         </div>
 
         <section id="lab-view" class="lab-view" aria-label="Evaluation Lab" hidden></section>
+        <section id="recon-view" class="recon-view" aria-label="Site Reconstruction (local Photo-to-3D)" hidden></section>
 
         <section id="bottom-drawer" class="bottom-drawer collapsed" aria-label="Analysis drawer">
           <div class="bottom-drawer-bar">

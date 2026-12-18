@@ -1,0 +1,44 @@
+{
+ "contract": "SUBSURFACE.structural_scene",
+ "contract_version": "1.0",
+ "scene_id": "photo-scene-001",
+ "scene_revision": 3,
+ "scale": {
+  "status": "RELATIVE_ONLY"
+ },
+ "source_cloud_sha256": null,
+ "analysis_mode": "RELATIVE_VISUAL_RECONSTRUCTION",
+ "units": "relative",
+ "regions": [],
+ "evidence": [],
+ "objects": [
+  {
+   "id": "AI-SLAB-1",
+   "type": "slab",
+   "position": [
+    0.0,
+    1.0,
+    0.5
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "dimensions": [
+    2.0,
+    1.5,
+    0.2
+   ],
+   "provenance": "AI_ESTIMATED",
+   "verification_status": "UNVERIFIED",
+   "material": null,
+   "density_kg_m3": null,
+   "mass_kg": null,
+   "support_conditions": [],
+   "source_images": [],
+   "notes": ""
+  }
+ ]
+}
