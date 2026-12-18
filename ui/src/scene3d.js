@@ -35,7 +35,7 @@ export function createScene(container) {
   container.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#12161d')
+  scene.background = new THREE.Color('#0B1120')
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200)
   camera.up.set(0, 0, 1)
@@ -85,6 +85,21 @@ export function createScene(container) {
     controls.update()
   }
 
+  function setCameraView(preset) {
+    const t = INITIAL_CAMERA.target
+    controls.target.set(t[0], t[1], t[2])
+    if (preset === 'top') {
+      camera.position.set(t[0], t[1] - 0.01, 14)
+    } else if (preset === 'front') {
+      camera.position.set(t[0], -14, t[2] + 1)
+    } else if (preset === 'side') {
+      camera.position.set(14, t[1], t[2] + 1)
+    } else {
+      camera.position.set(...INITIAL_CAMERA.position)
+    }
+    controls.update()
+  }
+
   function dispose() {
     resizeObserver.disconnect()
     controls.dispose()
@@ -96,5 +111,5 @@ export function createScene(container) {
     renderer.domElement.remove()
   }
 
-  return { renderer, scene, camera, controls, canvas: renderer.domElement, resetCamera, dispose }
+  return { renderer, scene, camera, controls, canvas: renderer.domElement, resetCamera, setCameraView, dispose }
 }

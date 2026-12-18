@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 
-// Distinct from structural risk colours (RED/AMBER/GREEN)
-const SOURCE_COLOUR = '#e879f9'
-const ELLIPSOID_COLOUR = '#c084fc'
+// Distinct from structural risk colours (Design system survivor candidate violet)
+const SOURCE_COLOUR = '#A78BFA'
+const ELLIPSOID_COLOUR = '#A78BFA'
 
 /**
  * Manages 3D source localization visualization:

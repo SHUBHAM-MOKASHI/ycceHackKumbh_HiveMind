@@ -1,6 +1,8 @@
 import {
   TARGET_SOURCE_TYPES,
   buildRouteComparison,
+  calculateRescueLoads,
+  mapRouteDisplayStatus,
   validateEntryPoint,
   validateRouteTarget,
 } from '../routing.js'
@@ -21,8 +23,53 @@ function fmt(val, suffix = '') {
   return `${val}${suffix}`
 }
 
+function renderCapacityChart(candidates) {
+  const hasData = candidates.some((c) => c.minFos !== null || c.minCapacityN !== null)
+  if (!hasData) return null
+
+  const svgNS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(svgNS, 'svg')
+  svg.setAttribute('viewBox', `0 0 280 ${candidates.length * 28 + 20}`)
+  svg.setAttribute('width', '100%')
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', 'Route-wise Factor of Safety comparison')
+
+  candidates.forEach((c, idx) => {
+    const y = idx * 28 + 14
+    const fos = typeof c.minFos === 'number' ? c.minFos : 0
+    const barW = Math.min(180, Math.max(4, (fos / 4) * 180))
+
+    const txt = document.createElementNS(svgNS, 'text')
+    txt.setAttribute('x', '0')
+    txt.setAttribute('y', String(y + 4))
+    txt.setAttribute('fill', '#94A3B8')
+    txt.setAttribute('font-size', '10')
+    txt.textContent = c.id
+
+    const rect = document.createElementNS(svgNS, 'rect')
+    rect.setAttribute('x', '64')
+    rect.setAttribute('y', String(y - 6))
+    rect.setAttribute('width', String(barW))
+    rect.setAttribute('height', '12')
+    rect.setAttribute('rx', '2')
+    rect.setAttribute('fill', fos >= 2.0 ? '#14B8A6' : '#F59E0B')
+
+    const val = document.createElementNS(svgNS, 'text')
+    val.setAttribute('x', String(68 + barW))
+    val.setAttribute('y', String(y + 4))
+    val.setAttribute('fill', '#F1F5F9')
+    val.setAttribute('font-size', '10')
+    val.textContent = c.minFos !== null ? `FoS ${c.minFos.toFixed(2)}` : 'N/A'
+
+    svg.append(txt, rect, val)
+  })
+  return svg
+}
+
 /**
- * Renders the Extraction Route Planning & Clearance panel.
+ * Flagship Rescue Route Planner panel.
+ * Computes entry & return team loads, validates inputs, compares candidate routes,
+ * and enforces safety status wording.
  */
 export function renderRoutePanel(
   root,
@@ -33,7 +80,11 @@ export function renderRoutePanel(
     targetSourceType = TARGET_SOURCE_TYPES.DETECTED_SOURCE,
     manualTarget = [0.5, -0.5, -1.5],
     minClearanceM = 0.3,
-    rescuerLoadN = 1962,
+    rescuerCount = 2,
+    rescuerWeightKg = 80,
+    equipmentWeightKg = 25,
+    victimWeightKg = 75,
+    stretcherWeightKg = 15,
     useShoring = false,
     detectionState = null,
     backendTarget = null,
@@ -55,6 +106,14 @@ export function renderRoutePanel(
   } = {},
 ) {
   root.replaceChildren()
+
+  const loads = calculateRescueLoads({
+    rescuerCount,
+    rescuerWeightKg,
+    equipmentWeightKg,
+    victimWeightKg,
+    stretcherWeightKg,
+  })
 
   const form = el('form', 'detect-form')
 
@@ -100,7 +159,7 @@ export function renderRoutePanel(
 
   // Target selection
   const targetWrap = el('label', 'lab-field')
-  targetWrap.append(el('span', 'small', 'Target source'))
+  targetWrap.append(el('span', 'small', 'Target location'))
   const targetSel = document.createElement('select')
   for (const [val, label] of [
     [TARGET_SOURCE_TYPES.DETECTED_SOURCE, 'Detected possible buried source'],
@@ -137,19 +196,41 @@ export function renderRoutePanel(
     form.append(tRow)
   }
 
-  // Required clearance
-  const clrWrap = el('label', 'lab-field')
-  clrWrap.append(el('span', 'small', 'Minimum crawl clearance (m)'))
-  const clrInp = document.createElement('input')
-  clrInp.type = 'number'
-  clrInp.step = '0.05'
-  clrInp.min = '0.1'
-  clrInp.value = String(minClearanceM)
-  clrInp.addEventListener('change', () => {
-    if (onConfigChange) onConfigChange({ minClearanceM: parseFloat(clrInp.value) })
-  })
-  clrWrap.append(clrInp)
-  form.append(clrWrap)
+  // Rescue team & victim load inputs
+  const loadGrid = el('div', 'overview-grid')
+  const addLoadNum = (label, key, val, step = '1', min = '0') => {
+    const wrap = el('label', 'lab-field')
+    wrap.append(el('span', 'small', label))
+    const inp = document.createElement('input')
+    inp.type = 'number'
+    inp.step = step
+    inp.min = min
+    inp.value = String(val)
+    inp.addEventListener('change', () => {
+      if (onConfigChange) onConfigChange({ [key]: parseFloat(inp.value) })
+    })
+    wrap.append(inp)
+    loadGrid.append(wrap)
+  }
+  addLoadNum('Rescuers', 'rescuerCount', rescuerCount, '1', '1')
+  addLoadNum('Rescuer wt (kg)', 'rescuerWeightKg', rescuerWeightKg)
+  addLoadNum('Equipment (kg)', 'equipmentWeightKg', equipmentWeightKg)
+  addLoadNum('Victim wt (kg)', 'victimWeightKg', victimWeightKg)
+  addLoadNum('Stretcher (kg)', 'stretcherWeightKg', stretcherWeightKg)
+  addLoadNum('Clearance (m)', 'minClearanceM', minClearanceM, '0.05', '0.1')
+  form.append(loadGrid)
+
+  if (loads.valid) {
+    form.append(
+      el(
+        'p',
+        'small muted',
+        `Entry load: ${loads.entryMassKg} kg (${loads.entryForceN} N) · Return load: ${loads.returnMassKg} kg (${loads.returnForceN} N) [${loads.gravityAssumption}]`,
+      ),
+    )
+  } else {
+    form.append(el('p', 'small status-err', loads.error))
+  }
 
   const shoringToggle = el('label', 'toggle')
   const shoringChk = document.createElement('input')
@@ -158,7 +239,7 @@ export function renderRoutePanel(
   shoringChk.addEventListener('change', () => {
     if (onConfigChange) onConfigChange({ useShoring: shoringChk.checked })
   })
-  shoringToggle.append(shoringChk, el('span', null, `Include simulated shoring (${rescuerLoadN} N load)`))
+  shoringToggle.append(shoringChk, el('span', null, 'Include simulated shoring'))
   form.append(shoringToggle)
 
   const activeEntryObj =
@@ -179,6 +260,7 @@ export function renderRoutePanel(
   const canRun =
     entryCheck.valid &&
     targetCheck.valid &&
+    loads.valid &&
     Number.isFinite(minClearanceM) &&
     minClearanceM > 0 &&
     !isRouting &&
@@ -202,7 +284,11 @@ export function renderRoutePanel(
   form.addEventListener('submit', (e) => {
     e.preventDefault()
     if (!canRun || !onCalculateRoute) return
-    onCalculateRoute({ entry: entryCheck.entry, target: targetCheck.target })
+    onCalculateRoute({
+      entry: entryCheck.entry,
+      target: targetCheck.target,
+      rescuerLoadN: loads.returnForceN,
+    })
   })
   root.append(form)
 
@@ -219,62 +305,65 @@ export function renderRoutePanel(
   }
 
   const cand = routeResult.candidates[routeResult.selectedIndex]
+  const displayStatus = mapRouteDisplayStatus(cand)
+
   if (!cand.canRenderPath) {
     const failBox = el('div', 'card status-err-box')
     failBox.setAttribute('role', 'alert')
     failBox.append(
-      el('div', 'detect-headline status-err', cand.safety.headline),
+      el('div', 'detect-headline status-err', displayStatus),
       el('p', 'small', cand.reason || 'Backend did not return a feasible extraction path.'),
-      el(
-        'p',
-        'small muted',
-        'A missing route does not prove rescue is impossible. Further structural assessment required.',
-      ),
+      el('p', 'small muted', 'A missing route does not prove rescue is impossible. Structural review required.'),
     )
     root.append(failBox)
   } else {
-    root.append(el('h3', null, `Candidate extraction route (${routeResult.provenance})`))
-    if (!cand.segments) {
-      root.append(
-        el(
-          'p',
-          'small muted',
-          'Segment-level risk unavailable — route shown in neutral styling. Structural review required.',
-        ),
-      )
-    }
-
+    root.append(el('h3', null, `${displayStatus} (${routeResult.provenance})`))
     const dl = el('dl', 'kv small')
-    row(dl, 'Status', cand.status)
     row(dl, 'Length', fmt(cand.lengthM !== null ? cand.lengthM.toFixed(2) : null, ' m'))
     row(dl, 'Min clearance', fmt(cand.minClearanceM !== null ? cand.minClearanceM.toFixed(2) : null, ' m'))
+    row(dl, 'Min modeled capacity', fmt(cand.minCapacityN, ' N'))
+    row(dl, 'Min FoS', fmt(cand.minFos !== null ? cand.minFos.toFixed(2) : null))
+    row(dl, 'Weakest segment', cand.weakestSegment || 'NOT COMPUTABLE')
+    row(dl, 'Overhead hazards', cand.overheadHazards.length > 0 ? cand.overheadHazards.join(', ') : 'None reported')
+    row(dl, 'Unknown regions', cand.unknownRegions !== null ? String(cand.unknownRegions) : 'NOT COMPUTABLE')
     row(dl, 'Collisions', cand.collisions !== null ? String(cand.collisions) : 'NOT COMPUTABLE')
     row(dl, 'Waypoints', String(cand.waypointCount))
-    row(dl, 'Structural risk', cand.structuralRisk || 'NOT COMPUTABLE')
-    row(dl, 'Required shoring', cand.requiredShoring.length > 0 ? cand.requiredShoring.join(', ') : 'None listed')
-    row(dl, 'Computation time', fmt(routeResult.processingTimeMs, ' ms'))
     root.append(dl)
 
+    const chart = renderCapacityChart(routeResult.candidates)
+    if (chart) root.append(chart)
+
     if (routeResult.candidates.length > 1) {
-      const altWrap = el('label', 'lab-field')
-      altWrap.append(el('span', 'small', `Alternative candidates (${routeResult.candidates.length})`))
-      const altSel = document.createElement('select')
+      const table = el('table', 'data-table')
+      const thead = el('thead')
+      const hr = el('tr')
+      hr.append(el('th', null, 'Route'), el('th', null, 'Len (m)'), el('th', null, 'Clear (m)'), el('th', null, 'FoS'))
+      thead.append(hr)
+      table.append(thead)
+      const tbody = el('tbody')
       routeResult.candidates.forEach((c, idx) => {
-        const o = document.createElement('option')
-        o.value = String(idx)
-        o.textContent = `${c.id} (${c.lengthM !== null ? `${c.lengthM.toFixed(2)} m` : '—'}, clear ${c.minClearanceM ?? '—'} m)`
-        o.selected = idx === routeResult.selectedIndex
-        altSel.append(o)
+        const tr = el('tr')
+        const btn = el('button', 'vp-btn', c.id)
+        btn.type = 'button'
+        if (idx === routeResult.selectedIndex) btn.style.borderColor = '#22D3EE'
+        btn.addEventListener('click', () => {
+          if (onSelectAlternative) onSelectAlternative(idx)
+        })
+        const td0 = el('td')
+        td0.append(btn)
+        tr.append(
+          td0,
+          el('td', null, c.lengthM !== null ? c.lengthM.toFixed(2) : '—'),
+          el('td', null, c.minClearanceM !== null ? c.minClearanceM.toFixed(2) : '—'),
+          el('td', null, c.minFos !== null ? c.minFos.toFixed(2) : '—'),
+        )
+        tbody.append(tr)
       })
-      altSel.addEventListener('change', () => {
-        if (onSelectAlternative) onSelectAlternative(parseInt(altSel.value, 10))
-      })
-      altWrap.append(altSel)
-      root.append(altWrap)
+      table.append(tbody)
+      root.append(table)
     }
 
-    // Preview animation controls
-    root.append(el('p', 'small muted', 'Route traversal preview (visualization only, not physical rescue simulation):'))
+    root.append(el('p', 'small muted', 'Route traversal preview (visualization only):'))
     const prevControls = el('div', 'removal-controls')
     const playBtn = el('button', 'button', 'Play preview')
     playBtn.type = 'button'
@@ -301,7 +390,6 @@ export function renderRoutePanel(
       const cdl = el('dl', 'kv small')
       row(cdl, 'Length before → after', `${fmt(cmp.lengthBeforeM, ' m')} → ${fmt(cmp.lengthAfterM, ' m')}`)
       row(cdl, 'Clearance before → after', `${fmt(cmp.clearanceBeforeM, ' m')} → ${fmt(cmp.clearanceAfterM, ' m')}`)
-      row(cdl, 'Collisions before → after', `${cmp.collisionsBefore ?? 'NOT COMPUTABLE'} → ${cmp.collisionsAfter ?? 'NOT COMPUTABLE'}`)
       root.append(cdl)
     }
   }
@@ -311,5 +399,5 @@ export function renderRoutePanel(
   if (onResetRoute) resetRouteBtn.addEventListener('click', onResetRoute)
   root.append(resetRouteBtn)
 
-  root.append(el('p', 'small status-warn', 'Candidate extraction route. Structural review required. Engineer review required.'))
+  root.append(el('p', 'small status-warn', 'Candidate extraction route. Engineer review required.'))
 }

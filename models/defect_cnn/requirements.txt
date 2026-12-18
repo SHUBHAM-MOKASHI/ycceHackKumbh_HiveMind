@@ -1,0 +1,6 @@
+# Verified on this machine (Python 3.13.5). Pins are minimums, not a lock file.
+torch>=2.14
+numpy>=2.4
+pillow>=12.2
+scikit-learn>=1.9
+# torchvision and opencv are NOT used by this module.

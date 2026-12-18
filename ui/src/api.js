@@ -3,7 +3,9 @@
 // Never invents undocumented endpoints or fabricates scientific outputs.
 
 export const API_ENDPOINTS = Object.freeze({
+  HEALTH: '/api/health',
   NETCHECK: '/api/netcheck',
+  DEFECTS: '/api/defects',
   DETECT: '/api/detect',
   REMOVE: '/api/remove',
   STRUCTURAL: '/api/structural',
@@ -315,4 +317,25 @@ export async function postRoute(body, signal) {
     body: JSON.stringify(body),
     signal,
   })
+}
+
+export async function getHealth(signal) {
+  return requestJson(API_ENDPOINTS.HEALTH, { method: 'GET', signal }, 3000)
+}
+
+/**
+ * Uploads a single concrete surface image to POST /api/defects using field `image`.
+ * Preserves HTTP 422 / 413 structured NOT_COMPUTABLE payloads without throwing away reasons.
+ */
+export async function postDefectImage(file, signal) {
+  const formData = new FormData()
+  formData.append('image', file)
+  try {
+    return await requestJson(API_ENDPOINTS.DEFECTS, { method: 'POST', body: formData, signal }, 20000)
+  } catch (err) {
+    if (err instanceof BackendError && err.kind === 'NOT_COMPUTABLE' && err.payload) {
+      return err.payload
+    }
+    throw err
+  }
 }

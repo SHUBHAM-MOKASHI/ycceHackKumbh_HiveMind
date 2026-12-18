@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 
-// Exact colours from ISH.md §3. Used for structural/demonstration risk categories.
+// Design system semantic risk colours
 export const RISK_COLOURS = {
-  RED: '#d62828',
-  AMBER: '#f6aa1c',
-  GREEN: '#2a9d8f',
-  UNKNOWN: '#8d99ae',
+  RED: '#EF4444',
+  AMBER: '#F59E0B',
+  GREEN: '#14B8A6',
+  UNKNOWN: '#64748B',
 }
 
 export const TRANSPARENT_OPACITY = 0.3

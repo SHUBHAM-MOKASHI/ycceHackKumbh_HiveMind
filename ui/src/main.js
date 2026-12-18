@@ -8,6 +8,7 @@ import {
   INPUT_PROVENANCE,
   isMockMode,
   loadLocalFixture,
+  postDefectImage,
   postDetect,
   postRemove,
   postRoute,
@@ -33,6 +34,9 @@ import {
 } from './routing.js'
 import { createRouteLayer } from './route3d.js'
 import { renderRoutePanel } from './panels/route.js'
+import { renderOverviewPanel } from './panels/overview.js'
+import { renderCnnPanel } from './panels/cnn.js'
+import { normalizeCnnDefectResponse } from './cnn.js'
 
 // Pointer movement above this (in CSS pixels) turns a press into a drag, not a click.
 const CLICK_TOLERANCE_PX = 4
@@ -56,6 +60,13 @@ function showFatalError(container, message) {
   container.append(box)
 }
 
+const RISK_DESCRIPTIONS = {
+  RED: 'RED (Critical)',
+  AMBER: 'AMBER (Marginal)',
+  GREEN: 'GREEN (Lower risk)',
+  UNKNOWN: 'UNKNOWN (Insufficient)',
+}
+
 function buildLegend(list) {
   for (const [risk, hex] of Object.entries(RISK_COLOURS)) {
     const count = DEMO_BLOCKS.filter((block) => block.demoRisk === risk).length
@@ -64,7 +75,7 @@ function buildLegend(list) {
     swatch.className = 'swatch'
     swatch.style.background = hex
     const label = document.createElement('span')
-    label.textContent = risk
+    label.textContent = RISK_DESCRIPTIONS[risk] || risk
     const total = document.createElement('span')
     total.className = 'legend-count'
     total.textContent = String(count)
@@ -92,18 +103,30 @@ function startApp() {
   const toggleShoring = requireElement('toggle-shoring')
   const toggleRoute = requireElement('toggle-route')
   const resetButton = requireElement('reset-camera')
+  const camTop = requireElement('cam-top')
+  const camFront = requireElement('cam-front')
+  const camSide = requireElement('cam-side')
+  const camFullscreen = requireElement('cam-fullscreen')
+  const viewportWrap = requireElement('viewport-wrap')
+  const appShell = requireElement('app-shell')
+  const toggleNav = requireElement('toggle-nav')
+  const bottomDrawer = requireElement('bottom-drawer')
+  const toggleDrawer = requireElement('toggle-drawer')
+  const drawerBlockSummary = requireElement('drawer-block-summary')
+  const overviewPanel = requireElement('overview-panel')
+  const cnnPanel = requireElement('cnn-panel')
   const structuralPanel = requireElement('structural-panel')
   const routePanel = requireElement('route-panel')
   const detectionPanel = requireElement('detection-panel')
   const waveformPanel = requireElement('waveform-panel')
-  const navConsole = requireElement('nav-console')
-  const navLab = requireElement('nav-lab')
   const consoleView = requireElement('console-view')
   const labView = requireElement('lab-view')
   const netcheckBadge = requireElement('netcheck-badge')
   const modeBadge = requireElement('mode-badge')
+  const healthPill = requireElement('health-pill')
   const healthPanel = requireElement('health-panel')
-  const controlElements = [toggleBlocks, toggleTransparent, toggleSensors, toggleCloud, toggleForces, toggleShoring, toggleRoute, resetButton]
+  const openLabFromReports = requireElement('open-lab-from-reports')
+  const controlElements = [toggleBlocks, toggleTransparent, toggleSensors, toggleCloud, toggleForces, toggleShoring, toggleRoute, resetButton, camTop, camFront, camSide]
 
   const mockMode = isMockMode()
   const defaultExecMode = mockMode ? EXECUTION_MODES.FIXTURE_REPLAY : EXECUTION_MODES.NOT_EXECUTED
@@ -133,19 +156,48 @@ function startApp() {
     }),
   })
 
-  const switchView = (target) => {
-    const showLab = target === 'lab'
-    consoleView.hidden = showLab
-    labView.hidden = !showLab
-    navConsole.classList.toggle('active', !showLab)
-    navLab.classList.toggle('active', showLab)
-    navConsole.setAttribute('aria-pressed', String(!showLab))
-    navLab.setAttribute('aria-pressed', String(showLab))
-    if (showLab && labApi) labApi.rerender()
+  const navButtons = Array.from(document.querySelectorAll('.nav-item[data-module]'))
+  const modulePanels = {
+    overview: requireElement('mod-overview'),
+    detection: requireElement('mod-detection'),
+    mapping: requireElement('mod-mapping'),
+    structural: requireElement('mod-structural'),
+    routing: requireElement('mod-routing'),
+    shoring: requireElement('mod-shoring'),
+    reports: requireElement('mod-reports'),
   }
 
-  navConsole.addEventListener('click', () => switchView('console'))
-  navLab.addEventListener('click', () => switchView('lab'))
+  let activeModule = 'overview'
+  const switchModule = (mod) => {
+    activeModule = mod
+    const isLab = mod === 'lab'
+    consoleView.hidden = isLab
+    labView.hidden = !isLab
+    for (const btn of navButtons) {
+      const active = btn.dataset.module === mod
+      btn.classList.toggle('active', active)
+      btn.setAttribute('aria-selected', String(active))
+    }
+    if (!isLab) {
+      for (const [key, panelEl] of Object.entries(modulePanels)) {
+        panelEl.hidden = key !== mod
+      }
+    } else if (labApi) {
+      labApi.rerender()
+    }
+  }
+
+  for (const btn of navButtons) {
+    btn.addEventListener('click', () => switchModule(btn.dataset.module))
+  }
+  openLabFromReports.addEventListener('click', () => switchModule('lab'))
+  toggleNav.addEventListener('click', () => {
+    appShell.classList.toggle('nav-collapsed')
+  })
+  toggleDrawer.addEventListener('click', () => {
+    const collapsed = bottomDrawer.classList.toggle('collapsed')
+    toggleDrawer.textContent = collapsed ? 'Expand Drawer' : 'Collapse Drawer'
+  })
 
   labApi = mountEvaluationLab(labView, {
     getNetworkLabel: () => statusController.getState().label,
@@ -155,20 +207,24 @@ function startApp() {
       availableDatasets = ready
       totalDatasets = total
       statusController.renderHealth()
+      const reachable = Boolean(statusController.getState().reachable)
+      healthPill.textContent = `HEALTH: ${reachable ? 'BACKEND READY' : 'OFFLINE-LOCAL'}`
     },
     onInspectResult: (raw) => {
-      switchView('console')
+      switchModule('overview')
       if (raw?.removal) {
         const validated = validateRemovalResponse(raw.removal, raw.removed_block_id)
         if (validated.valid) {
           lastRemovalResult = validated
           startPlayback(validated)
           refreshPanel()
+          switchModule('structural')
         }
       } else if (raw && (raw.decision || raw.waveform_preview || raw.estimate)) {
         const normalized = normalizeDetectionResponse(raw)
         if (normalized.valid) {
           applyDetectionState(normalized)
+          switchModule('detection')
         }
       }
     },
@@ -205,6 +261,84 @@ function startApp() {
     cleanups.push(() => target.removeEventListener(type, handler))
   }
 
+  // CNN Defect Inspection local preview & backend inference state
+  let cnnFile = null
+  let cnnPreviewUrl = null
+  let cnnFileName = null
+  let cnnValidationError = null
+  let cnnResult = null
+  let cnnInferenceError = null
+  let isCnnInferring = false
+
+  const refreshOverview = () => {
+    renderOverviewPanel(overviewPanel, {
+      detection: detectionState,
+      structural: structuralState,
+      shoring: shoringState,
+      route: routeResult,
+      blockCount: blocks.count,
+      lastAnalysisAt: lastAnalysisTimestamp,
+    })
+  }
+
+  const handleRunCnnInference = async () => {
+    if (!cnnFile || isCnnInferring) return
+    isCnnInferring = true
+    cnnInferenceError = null
+    refreshCnnPanel()
+    try {
+      const raw = await postDefectImage(cnnFile)
+      cnnResult = normalizeCnnDefectResponse(raw)
+    } catch (err) {
+      cnnInferenceError = err instanceof Error ? err.message : String(err)
+    } finally {
+      isCnnInferring = false
+      refreshCnnPanel()
+    }
+  }
+
+  const refreshCnnPanel = () => {
+    renderCnnPanel(cnnPanel, {
+      selectedBlock: blocks.getSelectedBlock(),
+      previewUrl: cnnPreviewUrl,
+      fileName: cnnFileName,
+      validationError: cnnValidationError,
+      cnnResult,
+      isInferring: isCnnInferring,
+      inferenceError: cnnInferenceError,
+      backendReachable: !mockMode && Boolean(statusController.getState().reachable),
+      onSelectImage: (file, check) => {
+        if (cnnPreviewUrl) URL.revokeObjectURL(cnnPreviewUrl)
+        cnnResult = null
+        cnnInferenceError = null
+        if (!check.valid) {
+          cnnFile = null
+          cnnPreviewUrl = null
+          cnnFileName = null
+          cnnValidationError = check.error
+        } else {
+          cnnFile = file
+          cnnPreviewUrl = URL.createObjectURL(file)
+          cnnFileName = file.name
+          cnnValidationError = null
+        }
+        refreshCnnPanel()
+      },
+      onRunInference: handleRunCnnInference,
+      onClearImage: () => {
+        if (cnnPreviewUrl) URL.revokeObjectURL(cnnPreviewUrl)
+        cnnFile = null
+        cnnPreviewUrl = null
+        cnnFileName = null
+        cnnValidationError = null
+        cnnResult = null
+        cnnInferenceError = null
+        refreshCnnPanel()
+      },
+    })
+  }
+
+  let lastAnalysisTimestamp = null
   // Route planning state (bound to sceneRevision, shoring, structural state, entry, and target)
   const routeConfig = {
     selectedEntryId: 'MANUAL',
@@ -212,6 +346,11 @@ function startApp() {
     targetSourceType: TARGET_SOURCE_TYPES.DETECTED_SOURCE,
     manualTarget: [0.5, -0.5, -1.5],
     minClearanceM: 0.3,
+    rescuerCount: 2,
+    rescuerWeightKg: 80,
+    equipmentWeightKg: 25,
+    victimWeightKg: 75,
+    stretcherWeightKg: 15,
     useShoring: false,
   }
   let routeResult = null
@@ -725,7 +864,13 @@ function startApp() {
       },
       onResetScene: handleResetScene,
     })
-    countVisible.textContent = String(blocks.visibleCount())
+      const sel = blocks.getSelectedBlock()
+      drawerBlockSummary.textContent = sel
+        ? `${sel.id} (${sel.risk ?? sel.demoRisk ?? 'UNKNOWN'}) · pos [${sel.pos.map((n) => n.toFixed(2)).join(', ')}]`
+        : 'No block selected.'
+      countVisible.textContent = String(blocks.visibleCount())
+      refreshOverview()
+      refreshCnnPanel()
   }
 
   // Selection: a left press and release counts as a click only if the pointer barely moved.
@@ -775,11 +920,23 @@ function startApp() {
   listen(resetButton, 'click', () => {
     view.resetCamera()
   })
+  listen(camTop, 'click', () => view.setCameraView('top'))
+  listen(camFront, 'click', () => view.setCameraView('front'))
+  listen(camSide, 'click', () => view.setCameraView('side'))
+  listen(camFullscreen, 'click', () => {
+    if (!document.fullscreenElement) {
+      viewportWrap.requestFullscreen?.().catch(() => {})
+    } else {
+      document.exitFullscreen?.().catch(() => {})
+    }
+  })
 
   refreshPanel()
   refreshStructuralPanel()
   refreshRoutePanel()
   refreshDetectionPanels()
+  refreshOverview()
+  refreshCnnPanel()
 
   let frameId = 0
   const frame = () => {
@@ -790,6 +947,7 @@ function startApp() {
   frameId = requestAnimationFrame(frame)
 
   return () => {
+    if (cnnPreviewUrl) URL.revokeObjectURL(cnnPreviewUrl)
     stopPreview()
     cleanupWaveform()
     stopAnimator()

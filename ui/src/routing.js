@@ -8,6 +8,55 @@ import {
   isValidCoord3,
 } from './contracts.js'
 
+export const GRAVITY_M_S2 = 9.81
+
+export const ROUTE_DISPLAY_STATUS = Object.freeze({
+  CANDIDATE_REVIEW: 'CANDIDATE FOR ENGINEER REVIEW',
+  INSUFFICIENT_MARGIN: 'INSUFFICIENT MODELED MARGIN',
+  NO_FEASIBLE_ROUTE: 'NO FEASIBLE ROUTE',
+  BREACH_REQUIRED: 'BREACH REQUIRED',
+  NOT_COMPUTABLE: 'NOT COMPUTABLE',
+})
+
+/**
+ * Calculates entry and return rescue loads from team + equipment + victim + stretcher weights.
+ * Uses g = 9.81 m/s^2.
+ */
+export function calculateRescueLoads({
+  rescuerCount = 2,
+  rescuerWeightKg = 80,
+  equipmentWeightKg = 25,
+  victimWeightKg = 75,
+  stretcherWeightKg = 15,
+} = {}) {
+  const fields = [rescuerCount, rescuerWeightKg, equipmentWeightKg, victimWeightKg, stretcherWeightKg]
+  if (fields.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v < 0) || rescuerCount < 1) {
+    return { valid: false, error: 'Rescuer count must be >= 1 and all weights must be non-negative finite numbers.' }
+  }
+  const entryMassKg = rescuerCount * rescuerWeightKg + equipmentWeightKg
+  const returnMassKg = entryMassKg + victimWeightKg + stretcherWeightKg
+  return {
+    valid: true,
+    error: null,
+    entryMassKg: Math.round(entryMassKg * 100) / 100,
+    entryForceN: Math.round(entryMassKg * GRAVITY_M_S2 * 100) / 100,
+    returnMassKg: Math.round(returnMassKg * 100) / 100,
+    returnForceN: Math.round(returnMassKg * GRAVITY_M_S2 * 100) / 100,
+    gravityAssumption: `g = ${GRAVITY_M_S2} m/s²`,
+  }
+}
+
+export function mapRouteDisplayStatus(candidate, minFosTarget = 2.0) {
+  if (!candidate) return ROUTE_DISPLAY_STATUS.NOT_COMPUTABLE
+  if (candidate.status === ROUTE_STATUS_ENUM.NO_FEASIBLE_ROUTE) return ROUTE_DISPLAY_STATUS.NO_FEASIBLE_ROUTE
+  if (candidate.status === ROUTE_STATUS_ENUM.BREACH_REQUIRED) return ROUTE_DISPLAY_STATUS.BREACH_REQUIRED
+  if (!candidate.canRenderPath) return ROUTE_DISPLAY_STATUS.NOT_COMPUTABLE
+  if (typeof candidate.minFos === 'number' && candidate.minFos < minFosTarget) {
+    return ROUTE_DISPLAY_STATUS.INSUFFICIENT_MARGIN
+  }
+  return ROUTE_DISPLAY_STATUS.CANDIDATE_REVIEW
+}
+
 export const TARGET_SOURCE_TYPES = Object.freeze({
   DETECTED_SOURCE: 'DETECTED_SOURCE',
   BACKEND_TARGET: 'BACKEND_TARGET',
@@ -145,6 +194,17 @@ function normalizeCandidate(raw, idx) {
       typeof raw?.min_clearance_m === 'number' && Number.isFinite(raw.min_clearance_m)
         ? raw.min_clearance_m
         : null,
+    minCapacityN:
+      typeof raw?.min_capacity_n === 'number' && Number.isFinite(raw.min_capacity_n)
+        ? raw.min_capacity_n
+        : null,
+    minFos:
+      typeof raw?.min_fos === 'number' && Number.isFinite(raw.min_fos)
+        ? raw.min_fos
+        : null,
+    weakestSegment: typeof raw?.weakest_segment === 'string' ? raw.weakest_segment : null,
+    overheadHazards: Array.isArray(raw?.overhead_hazards) ? raw.overhead_hazards : [],
+    unknownRegions: typeof raw?.unknown_regions === 'number' ? raw.unknown_regions : null,
     collisions:
       typeof raw?.collisions === 'number' && Number.isFinite(raw.collisions) ? raw.collisions : null,
     requiredShoring: Array.isArray(raw?.required_shoring) ? raw.required_shoring : [],
