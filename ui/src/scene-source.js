@@ -77,8 +77,31 @@ export function entryHolesFromVoids(voids) {
       clearance_m:
         typeof o.max_inscribed_radius_conservative_m === 'number' ? o.max_inscribed_radius_conservative_m : null,
       status: o.status ?? 'UNKNOWN',
+      cavity: o.cavity ?? null,
+      enterable: typeof o.enterable === 'boolean' ? o.enterable : null,
+      crawlDepthM: typeof o.reachable_depth_m === 'number' ? o.reachable_depth_m : null,
       warnings: o.status === 'PASSABLE' ? [] : [`Opening status ${o.status ?? 'UNKNOWN'}`],
     }))
+}
+
+/**
+ * Suggests a route entry and a SYNTHETIC target in the same cavity: the PASSABLE, enterable opening
+ * with the deepest reachable crawl; target at crawl height under that cavity's centroid.
+ * Returns null when no opening is enterable for the rescuer radius used by the backend.
+ */
+export function suggestEntryAndTarget(voids, crawlHeightM = 0.5) {
+  const holes = entryHolesFromVoids(voids).filter((h) => h.status === 'PASSABLE' && h.enterable !== false)
+  if (!holes.length) return null
+  const best = holes.sort((a, b) => (b.crawlDepthM ?? 0) - (a.crawlDepthM ?? 0))[0]
+  const cav = (voids.cavities || []).find((c) => c.id === best.cavity)
+  if (!cav || !isValidCoord3(cav.centroid) || !Array.isArray(cav.bbox) || !isValidCoord3(cav.bbox[0])) return null
+  const round = (n) => Math.round(n * 100) / 100
+  return {
+    entryId: best.id,
+    cavityId: cav.id,
+    crawlDepthM: best.crawlDepthM,
+    target: [round(cav.centroid[0]), round(cav.centroid[1]), round(cav.bbox[0][2] + crawlHeightM)],
+  }
 }
 
 /**

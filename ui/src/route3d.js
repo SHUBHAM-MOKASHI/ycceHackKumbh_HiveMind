@@ -14,6 +14,48 @@ const SEGMENT_COLOURS = {
   [SEGMENT_RISK_LEVELS.SHORING_REQUIRED]: '#38bdf8',
 }
 
+/** Text label that always faces the camera and is drawn on top of the rubble. */
+export function makeLabelSprite(text, { color = '#e2e8f0', background = 'rgba(15,23,42,0.85)', border = '#22d3ee', scale = 0.55 } = {}) {
+  if (typeof document === 'undefined') return new THREE.Object3D() // no DOM (unit tests): no text
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  const font = '600 28px Inter, "Segoe UI", system-ui, sans-serif'
+  ctx.font = font
+  const w = Math.ceil(ctx.measureText(text).width) + 28
+  canvas.width = w
+  canvas.height = 46
+  ctx.font = font
+  ctx.fillStyle = background
+  ctx.strokeStyle = border
+  ctx.lineWidth = 3
+  const r = 10
+  ctx.beginPath()
+  ctx.roundRect ? ctx.roundRect(1.5, 1.5, w - 3, 43, r) : ctx.rect(1.5, 1.5, w - 3, 43)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, 14, 24)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })
+  const sprite = new THREE.Sprite(mat)
+  sprite.scale.set((w / 46) * scale, scale, 1)
+  sprite.renderOrder = 20
+  sprite.userData.dispose = () => tex.dispose()
+  return sprite
+}
+
+function polylineCurve(path) {
+  const curve = new THREE.CurvePath()
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = new THREE.Vector3(...path[i])
+    const b = new THREE.Vector3(...path[i + 1])
+    if (a.distanceTo(b) > 1e-6) curve.add(new THREE.LineCurve3(a, b))
+  }
+  return curve
+}
+
 /**
  * Manages 3D candidate extraction route visualization in z-up coordinates:
  * - Entry-hole rings
@@ -42,6 +84,7 @@ export function createRouteLayer(scene) {
       group.remove(obj)
       if (obj.geometry) obj.geometry.dispose()
       if (obj.material) obj.material.dispose()
+      if (obj.userData?.dispose) obj.userData.dispose()
     }
     disposables.length = 0
     previewMarker = null
@@ -65,17 +108,24 @@ export function createRouteLayer(scene) {
     }
   }
 
-  function setCandidateRoute(candidate, { entry = null, target = null } = {}) {
+  function setCandidateRoute(candidate, { entry = null, target = null, clearanceM = null } = {}) {
     clearRoute()
     if (entry && Array.isArray(entry.pos)) {
       setEntryHoles([entry], entry.id)
+      const lbl = makeLabelSprite('ENTRY', { border: ENTRY_RING_COLOUR })
+      lbl.position.set(entry.pos[0], entry.pos[1], entry.pos[2] + 0.55)
+      track(lbl)
     }
     if (target && Array.isArray(target.pos)) {
-      const tGeo = new THREE.OctahedronGeometry(0.14, 0)
-      const tMat = new THREE.MeshBasicMaterial({ color: TARGET_COLOUR })
+      const tGeo = new THREE.OctahedronGeometry(0.16, 0)
+      const tMat = new THREE.MeshBasicMaterial({ color: TARGET_COLOUR, depthTest: false, transparent: true })
       const tMesh = new THREE.Mesh(tGeo, tMat)
+      tMesh.renderOrder = 15
       tMesh.position.set(...target.pos)
       track(tMesh)
+      const lbl = makeLabelSprite(target.label || 'TARGET', { border: TARGET_COLOUR })
+      lbl.position.set(target.pos[0], target.pos[1], target.pos[2] + 0.4)
+      track(lbl)
     }
 
     if (!candidate || !candidate.canRenderPath || candidate.path.length < 2) {
@@ -104,14 +154,46 @@ export function createRouteLayer(scene) {
       track(new THREE.Line(geo, mat))
     }
 
-    // Waypoint nodes & direction indicators
-    const wpGeo = new THREE.SphereGeometry(0.05, 8, 8)
-    const wpMat = new THREE.MeshBasicMaterial({ color: NEUTRAL_ROUTE_COLOUR })
-    for (const p of candidate.path) {
-      const dot = new THREE.Mesh(wpGeo, wpMat)
-      dot.position.set(p[0], p[1], p[2])
-      track(dot)
+    // Solid tube along the validated waypoints (straight segments, not smoothed), plus an
+    // x-ray copy drawn through the rubble so the path stays visible inside cavities.
+    const curve = polylineCurve(candidate.path)
+    const segs = Math.max(8, candidate.path.length * 4)
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segs, 0.09, 12, false),
+      new THREE.MeshBasicMaterial({ color: '#67e8f9' }),
+    )
+    track(tube)
+    const xray = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segs, 0.09, 12, false),
+      new THREE.MeshBasicMaterial({ color: '#67e8f9', transparent: true, opacity: 0.85, depthTest: false }),
+    )
+    xray.renderOrder = 10
+    track(xray)
+    // Rescuer clearance envelope: the radius the planner kept free of rubble along the path.
+    if (Number.isFinite(clearanceM) && clearanceM > 0) {
+      const env = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, segs, clearanceM, 16, false),
+        new THREE.MeshBasicMaterial({ color: NEUTRAL_ROUTE_COLOUR, transparent: true, opacity: 0.16, depthWrite: false, depthTest: false }),
+      )
+      env.renderOrder = 9
+      track(env)
     }
+
+    // Direction arrows every ~0.5 m
+    const total = curve.getLength()
+    const n = Math.max(1, Math.floor(total / 0.5))
+    const coneGeo = new THREE.ConeGeometry(0.13, 0.28, 12)
+    for (let k = 1; k <= n; k++) {
+      const u = Math.min(0.999, k / (n + 1))
+      const pos = curve.getPointAt(u)
+      const tan = curve.getTangentAt(u)
+      const cone = new THREE.Mesh(coneGeo.clone(), new THREE.MeshBasicMaterial({ color: '#f8fafc', depthTest: false, transparent: true }))
+      cone.renderOrder = 12
+      cone.position.copy(pos)
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan.normalize())
+      track(cone)
+    }
+    coneGeo.dispose()
 
     // Neutral preview marker at start
     const prevGeo = new THREE.SphereGeometry(0.09, 12, 12)

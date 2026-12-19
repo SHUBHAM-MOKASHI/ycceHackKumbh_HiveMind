@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  suggestEntryAndTarget,
   backendTargetSource,
   entryHolesFromVoids,
   riskCounts,
@@ -81,4 +82,23 @@ test('imported scenes are labelled IMPORTED, not synthetic', () => {
   const s = sceneFromPayload({ scene_id: 'import-table-1', source: 'imported', settle: { status: 'CONVERGED' }, blocks: [block('a')] })
   assert.match(s.label, /^IMPORTED/)
   assert.doesNotMatch(s.label, /synthetic/)
+})
+
+test('suggested entry is a passable, enterable opening and the target sits in its cavity', () => {
+  const voids = {
+    cavities: [
+      { id: 'cavity_0', centroid: [-2, 0, 1.2], bbox: [[-3, -2, 0.05], [-1, 2, 3]], volume_m3: 16 },
+      { id: 'cavity_1', centroid: [2, 0, 1.2], bbox: [[1, -2, 0.05], [3, 2, 3]], volume_m3: 20 },
+    ],
+    openings: [
+      { id: 'cavity_1_o0', cavity: 'cavity_1', status: 'TOO_NARROW', enterable: false, approach_point: [2, 2.2, 0.55], reachable_depth_m: null },
+      { id: 'cavity_0_o0', cavity: 'cavity_0', status: 'PASSABLE', enterable: true, approach_point: [-2, 2.2, 0.55], reachable_depth_m: 3.1 },
+      { id: 'cavity_0_o1', cavity: 'cavity_0', status: 'PASSABLE', enterable: true, approach_point: [-2, -2.2, 0.55], reachable_depth_m: 4.2 },
+    ],
+  }
+  const s = suggestEntryAndTarget(voids)
+  assert.equal(s.entryId, 'cavity_0_o1')
+  assert.equal(s.cavityId, 'cavity_0')
+  assert.deepEqual(s.target, [-2, 0, 0.55])
+  assert.equal(suggestEntryAndTarget({ cavities: voids.cavities, openings: [voids.openings[0]] }), null)
 })

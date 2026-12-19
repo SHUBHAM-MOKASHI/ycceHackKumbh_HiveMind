@@ -160,6 +160,8 @@ export function createStatusController({
     healthRootEl.append(retryBtn)
   }
 
+  let consecutiveFailures = 0
+
   async function runCheck() {
     if (disposed || inFlight) return lastResult
     inFlight = true
@@ -170,9 +172,19 @@ export function createStatusController({
     renderHealth()
 
     try {
-      const res = await checkFn({ signal: activeAbort.signal, mockMode })
+      let res = await checkFn({ signal: activeAbort.signal, mockMode })
       if (disposed) return res
       const wasReachable = Boolean(lastResult?.reachable)
+      // A busy backend (e.g. a running simulation) can miss one health check. Keep it reachable
+      // until two checks in a row fail, so panels do not flip to "unavailable" mid-run.
+      if (!res?.reachable && wasReachable && !mockMode) {
+        consecutiveFailures += 1
+        if (consecutiveFailures < 2) {
+          res = { ...res, reachable: true, reason: `${res?.reason || 'Health check failed'} (one missed check; still treated as reachable)` }
+        }
+      } else if (res?.reachable) {
+        consecutiveFailures = 0
+      }
       lastResult = res
       if (onReachabilityChange && Boolean(res?.reachable) !== wasReachable) {
         queueMicrotask(() => {

@@ -80,6 +80,10 @@
           <aside class="inspector" aria-label="Context inspection panel">
             <div id="mod-overview" class="module-panel">
               <section class="card">
+                <h2>Collapse scenario walkthrough</h2>
+                <div id="scenario-panel"></div>
+              </section>
+              <section class="card">
                 <h2>Mission Overview</h2>
                 <div id="overview-panel"></div>
               </section>
@@ -148,6 +152,18 @@
                 <h2>Reports &amp; Settings</h2>
                 <p class="small muted">Export evaluation runs from the Evaluation Lab, or toggle <code>?mock=1</code> for fixture replay mode.</p>
                 <button id="open-lab-from-reports" type="button" class="button">Open Evaluation Lab Exports</button>
+                <h3>Squad Sync (LAN only)</h3>
+                <p class="small muted">Peer-to-peer removal playback. Both devices must use the same scene, room, optional passphrase, and configured LAN signaling host. A passphrase requires HTTPS or localhost; without one, keep signaling on a trusted isolated LAN.</p>
+                <label class="field-label" for="squad-room">Room code (16–64 characters)</label>
+                <input id="squad-room" class="text-input" type="text" autocomplete="off" minlength="16" maxlength="64" pattern="[A-Za-z0-9_-]+" required />
+                <button id="generate-squad-room" type="button" class="button">Generate Private Room Code</button>
+                <label class="field-label" for="squad-passphrase">Optional room passphrase (8–128 characters)</label>
+                <input id="squad-passphrase" class="text-input" type="password" autocomplete="new-password" minlength="8" maxlength="128" />
+                <div class="sync-actions">
+                  <button id="join-squad-sync" type="button" class="button">Join LAN Room</button>
+                  <button id="leave-squad-sync" type="button" class="button" disabled>Leave Room</button>
+                </div>
+                <p id="squad-sync-status" class="small muted" role="status">LAN sync is disconnected.</p>
               </section>
             </div>
           </aside>

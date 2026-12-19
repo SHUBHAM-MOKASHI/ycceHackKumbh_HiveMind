@@ -28,6 +28,7 @@ import {
   riskMapFromKeystones,
   sceneFromPayload,
   syntheticTargetFromVoids,
+  suggestEntryAndTarget,
 } from './scene-source.js'
 import { DEMO_SCENE_ID, renderScenePanel } from './panels/scene.js'
 import { mountEvaluationLab } from './lab/view.js'
@@ -46,8 +47,12 @@ import {
   TARGET_SOURCE_TYPES,
   computeRouteBindingKey,
   normalizeRouteResponse,
+  validateRouteTarget,
 } from './routing.js'
 import { createRouteLayer } from './route3d.js'
+import { createVoidsLayer } from './voids3d.js'
+import { renderScenarioPanel } from './panels/scenario.js'
+import { buildScenarioExplanation, initialSteps, summarizeDefects, COLLAPSE_PATTERNS } from './scenario.js'
 import { renderRoutePanel } from './panels/route.js'
 import { renderOverviewPanel } from './panels/overview.js'
 import { renderCnnPanel } from './panels/cnn.js'
@@ -141,8 +146,20 @@ function startApp() {
   const netcheckBadge = requireElement('netcheck-badge')
   const modeBadge = requireElement('mode-badge')
   const healthPill = requireElement('health-pill')
+  // Written from the current reachability every time it changes, and after the lab's fixture
+  // probe; never left at the value of whichever check happened to finish first.
+  const updateHealthPill = () => {
+    const reachable = Boolean(statusController?.getState?.()?.reachable)
+    healthPill.textContent = `HEALTH: ${reachable ? 'BACKEND READY' : 'OFFLINE-LOCAL'}`
+  }
   const healthPanel = requireElement('health-panel')
   const openLabFromReports = requireElement('open-lab-from-reports')
+  const squadRoomInput = requireElement('squad-room')
+  const squadPassphraseInput = requireElement('squad-passphrase')
+  const generateSquadRoomButton = requireElement('generate-squad-room')
+  const joinSquadButton = requireElement('join-squad-sync')
+  const leaveSquadButton = requireElement('leave-squad-sync')
+  const squadSyncStatus = requireElement('squad-sync-status')
   const controlElements = [toggleBlocks, toggleTransparent, toggleSensors, toggleCloud, toggleForces, toggleShoring, toggleRoute, resetButton, camTop, camFront, camSide]
 
   const mockMode = isMockMode()
@@ -154,7 +171,7 @@ function startApp() {
   let labApi = null
 
   // Bound once the 3D view exists (stays null if WebGL initialisation fails).
-  const sceneHooks = { refreshList: null }
+  const sceneHooks = { refreshList: null, refreshAll: null }
   // Declared before assignment: createStatusController runs its first check synchronously and calls
   // getContext, which reads statusController (optional chaining cannot guard a const in its TDZ).
   let statusController = null
@@ -178,7 +195,11 @@ function startApp() {
     }),
     // Re-enable backend-dependent controls (scene source) once the local backend answers.
     onReachabilityChange: () => {
+      updateHealthPill()
       if (sceneHooks.refreshList) sceneHooks.refreshList()
+      // Every backend-dependent panel was rendered before the first health check answered;
+      // redraw them so their "backend unavailable" state follows the real reachability.
+      if (sceneHooks.refreshAll) sceneHooks.refreshAll()
     },
   })
 
@@ -234,8 +255,7 @@ function startApp() {
       availableDatasets = ready
       totalDatasets = total
       statusController.renderHealth()
-      const reachable = Boolean(statusController.getState().reachable)
-      healthPill.textContent = `HEALTH: ${reachable ? 'BACKEND READY' : 'OFFLINE-LOCAL'}`
+      updateHealthPill()
     },
     onInspectResult: (raw) => {
       switchModule('overview')
@@ -280,6 +300,7 @@ function startApp() {
   const forceLayer = createForceLayer(view.scene)
   const shoringLayer = createShoringLayer(view.scene)
   const routeLayer = createRouteLayer(view.scene)
+  const voidsLayer = createVoidsLayer(view.scene)
   let currentSceneId = DEMO_SCENE_ID
   let sceneRevision = 1
   // Scene source state (Site Mapping module)
@@ -294,6 +315,8 @@ function startApp() {
   let sceneKeystones = null
   let sceneImportInfo = null
   let routeEntryHoles = []
+  let squadSync = null
+  let pendingRemoteRemovals = []
   const cleanups = []
   const listen = (target, type, handler) => {
     target.addEventListener(type, handler)
@@ -393,6 +416,7 @@ function startApp() {
     useShoring: false,
   }
   let routeResult = null
+  let routeMarkers = null
   let routeBeforeShoring = null
   let routeError = null
   let isRouting = false
@@ -498,7 +522,10 @@ function startApp() {
 
       if (!routeConfig.useShoring) routeBeforeShoring = norm
       routeResult = norm
-      routeLayer.setCandidateRoute(norm.candidates[norm.selectedIndex], { entry, target })
+      const targetLabel = { MANUAL_SYNTHETIC: 'TARGET (synthetic)', BACKEND_TARGET: 'TARGET (manual)', DETECTED_SOURCE: 'TARGET (Part A candidate)' }[target.sourceType] || 'TARGET'
+      routeMarkers = { entry, target: { ...target, label: targetLabel }, clearanceM: routeConfig.minClearanceM }
+      routeLayer.setCandidateRoute(norm.candidates[norm.selectedIndex], routeMarkers)
+      if (norm.candidates[norm.selectedIndex]?.canRenderPath) view.frameRoute?.(norm.candidates[norm.selectedIndex].path)
     } catch (err) {
       if (seq !== routeRequestSeq) return
       routeResult = null
@@ -536,7 +563,7 @@ function startApp() {
         if (!routeResult || !routeResult.candidates[idx]) return
         stopPreview()
         routeResult.selectedIndex = idx
-        routeLayer.setCandidateRoute(routeResult.candidates[idx])
+        routeLayer.setCandidateRoute(routeResult.candidates[idx], routeMarkers || {})
         refreshRoutePanel()
       },
       onResetRoute: invalidateRoute,
@@ -829,6 +856,34 @@ function startApp() {
     activeAnimator.start()
   }
 
+  const applyRemoteRemoval = (event) => {
+    if (event.sceneId !== currentSceneId) {
+      pendingRemoteRemovals.push(event)
+      squadSyncStatus.textContent = `Shared removal is for scene ${event.sceneId}; load that scene to apply it.`
+      return
+    }
+    if (!currentBlockData.some((block) => block.id === event.blockId)) {
+      squadSyncStatus.textContent = `Shared removal references unknown block ${event.blockId} in this scene.`
+      return
+    }
+    const validated = validateRemovalResponse(event.payload, event.blockId)
+    if (!validated.valid) {
+      squadSyncStatus.textContent = `Shared removal was rejected: ${validated.error}`
+      return
+    }
+    lastRemovalResult = validated
+    lastRemovalError = null
+    startPlayback(validated)
+    refreshPanel()
+    squadSyncStatus.textContent = `Applied shared removal of ${event.blockId}.`
+  }
+
+  const applyPendingRemoteRemoval = () => {
+    const matching = pendingRemoteRemovals.filter((event) => event.sceneId === currentSceneId)
+    pendingRemoteRemovals = pendingRemoteRemovals.filter((event) => event.sceneId !== currentSceneId)
+    if (matching.length) applyRemoteRemoval(matching[matching.length - 1])
+  }
+
   const handleResetScene = () => {
     stopAnimator()
     blocks.resetAll()
@@ -865,6 +920,13 @@ function startApp() {
 
       if (mockMode) validated.provenance = EXECUTION_MODES.FIXTURE_REPLAY
       lastRemovalResult = validated
+      if (squadSync) {
+        try {
+          squadSync.publishRemoval({ sceneId: currentSceneId, blockId: block.id, payload: rawPayload })
+        } catch (syncError) {
+          squadSyncStatus.textContent = `Local removal completed, but could not share it: ${syncError instanceof Error ? syncError.message : String(syncError)}`
+        }
+      }
       startPlayback(validated)
     } catch (err) {
       lastRemovalError = err instanceof Error ? err.message : String(err)
@@ -873,6 +935,54 @@ function startApp() {
       refreshPanel()
     }
   }
+
+  const leaveSquadRoom = async () => {
+    const active = squadSync
+    squadSync = null
+    if (active) await active.destroy()
+    squadRoomInput.disabled = false
+    squadPassphraseInput.disabled = false
+    joinSquadButton.disabled = false
+    leaveSquadButton.disabled = true
+    squadSyncStatus.textContent = 'LAN sync is disconnected.'
+  }
+
+  listen(joinSquadButton, 'click', async () => {
+    if (squadSync) return
+    joinSquadButton.disabled = true
+    squadSyncStatus.textContent = 'Opening local room…'
+    try {
+      const { createSquadSync } = await import('./sync.js')
+      squadSync = await createSquadSync({
+        room: squadRoomInput.value.trim(),
+        passphrase: squadPassphraseInput.value,
+        signalingUrl: import.meta.env.VITE_LAN_SIGNALING_URL,
+        onRemoval: applyRemoteRemoval,
+        onStatus: ({ message }) => {
+          squadSyncStatus.textContent = message
+        },
+      })
+      squadRoomInput.disabled = true
+      squadPassphraseInput.disabled = true
+      squadPassphraseInput.value = ''
+      leaveSquadButton.disabled = false
+    } catch (error) {
+      squadSync = null
+      squadSyncStatus.textContent = error instanceof Error ? error.message : String(error)
+      joinSquadButton.disabled = false
+    }
+  })
+
+  listen(generateSquadRoomButton, 'click', () => {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+    squadRoomInput.value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  })
+
+  listen(leaveSquadButton, 'click', () => {
+    leaveSquadRoom().catch((error) => {
+      squadSyncStatus.textContent = `Could not close LAN sync cleanly: ${error instanceof Error ? error.message : String(error)}`
+    })
+  })
 
   const refreshPanel = () => {
     const backendReachable = Boolean(statusController.getState().reachable)
@@ -1010,6 +1120,21 @@ function startApp() {
   sceneHooks.refreshList = refreshSceneList
 
   // Replace every scene-bound result: a new scene invalidates removal, structural, shoring and route.
+  const frameBlocks = (blockData) => {
+    if (!view?.frameBounds || !blockData?.length) return
+    const min = [Infinity, Infinity, Infinity]
+    const max = [-Infinity, -Infinity, -Infinity]
+    for (const b of blockData) {
+      const r = Math.hypot(...b.dims) / 2 // bounding sphere of a rotated box
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], b.pos[i] - r)
+        max[i] = Math.max(max[i], b.pos[i] + r)
+      }
+    }
+    min[2] = Math.max(0, min[2])
+    view.frameBounds(min, max)
+  }
+
   const replaceScene = ({ sceneId, blockData, label }) => {
     stopAnimator()
     blocks.dispose()
@@ -1021,6 +1146,7 @@ function startApp() {
     currentSceneLabel = label
     sceneRevision += 1
     sceneVoids = null
+    voidsLayer.clear()
     sceneKeystones = null
     sceneImportInfo = null
     routeEntryHoles = []
@@ -1031,7 +1157,9 @@ function startApp() {
     sourceLabel.textContent = label
     countTotal.textContent = String(blockData.length)
     buildLegend(legend, blockData)
+    frameBlocks(blockData)
     refreshPanel()
+    applyPendingRemoteRemoval()
   }
 
   const applySceneRisks = (riskMap) => {
@@ -1108,9 +1236,13 @@ function startApp() {
       const voids = await postExtractVoids(currentSceneId, { voxel: 0.1, observation: 'simulated_scan' })
       if (rev !== sceneRevision) return
       sceneVoids = voids
+      voidsLayer.setVoids(voids)
       routeEntryHoles = entryHolesFromVoids(voids)
-      if (routeEntryHoles.length) routeConfig.selectedEntryId = routeEntryHoles[0].id
-      const target = syntheticTargetFromVoids(voids)
+      // Prefer an opening a rescuer can actually enter, with the synthetic target in the same cavity.
+      const suggestion = suggestEntryAndTarget(voids)
+      if (suggestion) routeConfig.selectedEntryId = suggestion.entryId
+      else if (routeEntryHoles.length) routeConfig.selectedEntryId = routeEntryHoles[0].id
+      const target = suggestion ? suggestion.target : syntheticTargetFromVoids(voids)
       if (target && !detectionState) {
         routeConfig.targetSourceType = TARGET_SOURCE_TYPES.MANUAL_SYNTHETIC
         routeConfig.manualTarget = target
@@ -1119,13 +1251,107 @@ function startApp() {
       invalidateRoute()
     })
 
-  refreshPanel()
-  refreshStructuralPanel()
-  refreshRoutePanel()
-  refreshDetectionPanels()
-  refreshOverview()
-  refreshCnnPanel()
-  refreshScenePanel()
+  // ---------------- collapse scenario walkthrough (Mission Overview) ----------------
+  const scenarioPanel = requireElement('scenario-panel')
+  const scenario = { photoFile: null, photoUrl: null, photoName: null, pattern: 'v_shape', seed: 42,
+    steps: initialSteps(), sections: [], running: false, error: null }
+
+  const refreshScenarioPanel = () => {
+    renderScenarioPanel(scenarioPanel, scenario, {
+      backendReachable: !mockMode && Boolean(statusController.getState().reachable),
+      onPhoto: (f) => {
+        if (scenario.photoUrl) URL.revokeObjectURL(scenario.photoUrl)
+        scenario.photoFile = f
+        scenario.photoUrl = URL.createObjectURL(f)
+        scenario.photoName = f.name
+        refreshScenarioPanel()
+      },
+      onPattern: (k) => { scenario.pattern = k; refreshScenarioPanel() },
+      onSeed: (n) => { scenario.seed = Number.isInteger(n) && n >= 0 ? n : 42; refreshScenarioPanel() },
+      onRun: handleRunScenario,
+    })
+  }
+
+  const setStep = (key, status, detail = '') => {
+    const s = scenario.steps.find((x) => x.key === key)
+    if (s) Object.assign(s, { status, detail })
+    refreshScenarioPanel()
+  }
+
+  const handleRunScenario = async () => {
+    if (scenario.running) return
+    Object.assign(scenario, { running: true, error: null, sections: [], steps: initialSteps() })
+    refreshScenarioPanel()
+    let defects = null
+    let suggestion = null
+    const fail = (key, msg) => { setStep(key, 'failed', msg); scenario.error = msg; throw new Error(msg) }
+    try {
+      // 1. photo -> defect CNN (visible-surface observation only)
+      if (scenario.photoFile) {
+        setStep('photo', 'running')
+        try {
+          defects = await postDefectImage(scenario.photoFile)
+          setStep('photo', 'done', summarizeDefects(defects))
+        } catch (err) {
+          setStep('photo', 'failed', `CNN unavailable: ${err instanceof Error ? err.message : String(err)} (scenario continues)`)
+        }
+      } else {
+        setStep('photo', 'skipped', 'No photo supplied')
+      }
+      // 2. 3D stand-in model
+      setStep('model', 'running')
+      await handleGenerateScene({ type: scenario.pattern, seed: scenario.seed })
+      if (sceneError) fail('model', sceneError)
+      setStep('model', 'done', `${COLLAPSE_PATTERNS[scenario.pattern].short}: ${currentBlockData.length} blocks, settled (${currentSceneId})`)
+      // 3. keystones
+      setStep('keystones', 'running', 'removing each block in simulation…')
+      await handleKeystones()
+      if (sceneError) fail('keystones', sceneError)
+      const kc = sceneKeystones?.counts || {}
+      setStep('keystones', 'done', `${kc.KEYSTONE ?? 0} keystone (RED), ${kc.SAFE_UNDER_TEST ?? 0} safe under test (GREEN), ${kc.INCONCLUSIVE ?? 0} inconclusive`)
+      // 4. voids
+      setStep('voids', 'running')
+      await handleExtractVoids()
+      if (sceneError) fail('voids', sceneError)
+      suggestion = suggestEntryAndTarget(sceneVoids)
+      setStep('voids', 'done', `${sceneVoids?.cavities?.length ?? 0} cavities, ${sceneVoids?.openings?.length ?? 0} openings`)
+      // 5. route
+      setStep('route', 'running')
+      if (!suggestion) fail('route', 'No opening is wide enough to enter at the 0.3 m rescuer radius; no route can be planned.')
+      const entry = routeEntryHoles.find((h) => h.id === suggestion.entryId)
+      routeConfig.selectedEntryId = suggestion.entryId
+      routeConfig.targetSourceType = TARGET_SOURCE_TYPES.MANUAL_SYNTHETIC
+      routeConfig.manualTarget = suggestion.target
+      const tgt = validateRouteTarget({ sourceType: TARGET_SOURCE_TYPES.MANUAL_SYNTHETIC, manualPos: suggestion.target })
+      await handleCalculateRoute({ entry: { id: entry.id, pos: entry.pos }, target: tgt.target })
+      if (routeError || !routeResult) fail('route', routeError || 'Route planner returned no result.')
+      const c = routeResult.candidates[routeResult.selectedIndex]
+      setStep('route', 'done', `${c.status === 'CANDIDATE' || c.canRenderPath ? 'candidate route' : c.status}: ${c.lengthM?.toFixed(2)} m, min clearance ${c.minClearanceM?.toFixed(2)} m, ${c.collisions ?? 0} collisions`)
+    } catch (err) {
+      if (!scenario.error) scenario.error = err instanceof Error ? err.message : String(err)
+    } finally {
+      scenario.sections = buildScenarioExplanation({
+        pattern: scenario.pattern, photoName: scenario.photoName, defects, blocks: currentBlockData.length,
+        keystones: sceneKeystones, voids: sceneVoids, suggestion, route: routeResult,
+      })
+      scenario.running = false
+      refreshScenarioPanel()
+      refreshOverview()
+    }
+  }
+
+  const refreshAllPanels = () => {
+    refreshScenarioPanel()
+    refreshPanel()
+    refreshStructuralPanel()
+    refreshRoutePanel()
+    refreshDetectionPanels()
+    refreshOverview()
+    refreshCnnPanel()
+    refreshScenePanel()
+  }
+  sceneHooks.refreshAll = refreshAllPanels
+  refreshAllPanels()
 
   let frameId = 0
   const frame = () => {
@@ -1141,6 +1367,10 @@ function startApp() {
     cleanupWaveform()
     stopAnimator()
     statusController.dispose()
+    if (squadSync) {
+      squadSync.destroy().catch((error) => console.error('Could not close LAN sync cleanly:', error))
+      squadSync = null
+    }
     cancelAnimationFrame(frameId)
     for (const cleanup of cleanups) cleanup()
     routeLayer.dispose()

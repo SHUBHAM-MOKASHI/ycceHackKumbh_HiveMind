@@ -59,6 +59,8 @@ export function createBlockSet(scene, blockData) {
       metalness: 0.0,
     })
   }
+  // Thin dark edges on every block so stacked rubble reads as separate pieces.
+  const edgeMaterial = new THREE.LineBasicMaterial({ color: '#0b1120', transparent: true, opacity: 0.55 })
 
   let globalVisible = true
   let globalTransparent = false
@@ -75,6 +77,9 @@ export function createBlockSet(scene, blockData) {
     mesh.position.set(...block.pos)
     mesh.quaternion.set(...block.quat) // THREE.Quaternion.set takes x, y, z, w
     mesh.userData.id = block.id
+    const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMaterial)
+    edgeLines.raycast = () => {}
+    mesh.add(edgeLines)
     scene.add(mesh)
     entries.set(block.id, {
       block: { ...block },
@@ -227,6 +232,7 @@ export function createBlockSet(scene, blockData) {
     for (const entry of entries.values()) {
       scene.remove(entry.mesh)
       entry.mesh.geometry.dispose()
+      for (const child of entry.mesh.children) child.geometry?.dispose()
       if (entry.fadeMaterial) entry.fadeMaterial.dispose()
     }
     entries.clear()

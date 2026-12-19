@@ -174,27 +174,31 @@ export function renderScenePanel(
   if (keystones) {
     row('Removal threshold', `${(keystones.test?.threshold_m ?? 0.05) * 100} cm net displacement`)
   }
+  if (voids) row('Observation', voids.observation?.method ?? '—')
+  root.append(dl)
   if (voids) {
     const pct = (f) => (typeof f === 'number' ? `${Math.round(f * 100)} %` : '—')
     const m = (v) => (typeof v === 'number' ? `${v.toFixed(1)} m` : '—')
-    row(
-      'Cavities',
-      (voids.cavities || [])
-        .map((c) => `${c.id}: ${c.volume_m3?.toFixed(1)} m³, accessible ${pct(c.accessible_fraction)} (${c.access_status ?? '—'})`)
-        .join(' · ') || 'none',
-    )
-    row(
-      'Openings',
-      (voids.openings || [])
-        .map((o) =>
-          `${o.id} (${o.status}${o.enterable === false ? ', not enterable' : ''}; crawl depth ${m(o.reachable_depth_m)}` +
-          `${o.open_through ? ', open through' : `, line of sight ${m(o.straight_depth_m)}`})`,
-        )
-        .join(' · ') || 'none',
-    )
-    row('Observation', voids.observation?.method ?? '—')
+    root.append(el('h3', null, `Cavities (${(voids.cavities || []).length})`))
+    const cl = el('ul', 'item-list')
+    for (const c of voids.cavities || []) {
+      const li = el('li')
+      li.append(el('span', 'item-title', c.id), el('span', 'item-meta',
+        `${c.volume_m3?.toFixed(1)} m³ · ${pct(c.accessible_fraction)} reachable · ${c.access_status ?? '—'}`))
+      cl.append(li)
+    }
+    root.append(cl)
+    root.append(el('h3', null, `Openings (${(voids.openings || []).length})`))
+    const ol = el('ul', 'item-list')
+    for (const o of voids.openings || []) {
+      const li = el('li')
+      const tag = el('span', `chip chip-${(o.status || 'unknown').toLowerCase()}`, o.status === 'TOO_NARROW' ? 'too narrow' : (o.status || '?').toLowerCase())
+      li.append(el('span', 'item-title', o.id), tag, el('span', 'item-meta',
+        `crawl depth ${m(o.reachable_depth_m)}${o.open_through ? ' · open through' : ` · line of sight ${m(o.straight_depth_m)}`}`))
+      ol.append(li)
+    }
+    root.append(ol)
   }
-  root.append(dl)
   if (keystones) {
     root.append(
       el(
