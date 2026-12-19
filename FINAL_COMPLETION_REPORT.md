@@ -53,4 +53,4 @@ Commits on this branch: `8626664` (Phase 2 calibration and annotation), plus the
 - **Acoustic:** "Detect possible survivor" opens the existing Advanced Life Detection module. Candidate only; no new experiments; earlier limitations stand (recall about 3.33% and decoy false-positive rate 7.67% on the heterogeneous synthetic baseline, not re-run).
 - **CNN:** MODEL UNAVAILABLE (checkpoint absent; health endpoint reports `model_available: false`).
 - **Verification after the final change:** 17/17 browser checks pass (0 console errors, 0 bad responses, 0 external requests). UI tests 142/142. Backend unchanged since the full run (389 passed, 3 skipped, 0 failed).
-- **Not done:** a run with the network physically disconnected; 1920×1080 and 1366×768 layout checks; EOM/LAN sync; OpenSeesPy/CivilEngPy (deferred, not installed).
+- **Not done:** a run with the network physically disconnected; 1920×1080 and 1366×768 layout checks; LAN synchronization; OpenSeesPy/CivilEngPy (deferred, not installed).
