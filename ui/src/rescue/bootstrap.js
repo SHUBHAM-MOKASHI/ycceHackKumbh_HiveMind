@@ -23,7 +23,13 @@ function setMode(next) {
   window.dispatchEvent(new Event('resize'))
 }
 
-const rescueApi = mountRescueMode(rescueRoot)
+// Opens an existing Advanced module (for example routing, structural, shoring, detection) without re-creating it.
+function openAdvanced(module) {
+  setMode(MODE.ADVANCED)
+  document.querySelector(`.nav-item[data-module="${module}"]`)?.click()
+}
+
+const rescueApi = mountRescueMode(rescueRoot, { openAdvanced })
 switchBtn.addEventListener('click', () => setMode(mode === MODE.RESCUE ? MODE.ADVANCED : MODE.RESCUE))
 setMode(MODE.RESCUE)
 

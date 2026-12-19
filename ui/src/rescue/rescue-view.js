@@ -92,7 +92,8 @@ function loadImageEl(src) {
 const fmtKg = (v) => (Number.isFinite(Number(v)) ? (Math.round(Number(v) * 10) / 10).toLocaleString('en-IN') : '—')
 
 /** Mounts Rescue Mode into `root`. Returns { show, hide, dispose }. */
-export function mountRescueMode(root) {
+export function mountRescueMode(root, options = {}) {
+  const openAdvanced = typeof options.openAdvanced === 'function' ? options.openAdvanced : () => {}
   const state = {
     step: 0,
     source: null, // 'PHOTO' | 'SYNTHETIC'
@@ -1045,6 +1046,30 @@ export function mountRescueMode(root) {
     ])
   }
 
+  // ---------- advanced tools (existing engines, their own scenes) ----------
+  const ADVANCED_TOOLS = [
+    { module: 'routing', label: 'Candidate rescue route', text: 'Route planner (3D A*, occupancy, clearance) on its own scene.' },
+    { module: 'structural', label: 'Assess critical blocks & simulate removal', text: 'Rapier3D removal and keystone sweep on its own scene.' },
+    { module: 'shoring', label: 'Evaluate shoring', text: 'Declared-capacity shoring evaluation. Missing capacity is withheld.' },
+    { module: 'detection', label: 'Detect possible survivor', text: 'GCC-PHAT / TDOA acoustic localization from uploaded recordings. Candidate only.' },
+  ]
+  let health = null
+  fetch('/api/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { health = j; render() }).catch(() => { health = { error: true }; render() })
+
+  function advancedToolsCard() {
+    const cnn = health?.model_available === true ? 'available (verified checkpoint)' : health ? 'MODEL UNAVAILABLE (verified checkpoint not present)' : 'checking…'
+    const offline = health && !health.error ? 'local server reachable; all requests are same-origin' : health ? 'local server not reachable' : 'checking…'
+    return h('div', { class: 'resc-card resc-adv' }, [
+      h('h3', { text: 'Other assessments (Advanced tools)' }),
+      h('p', { class: 'small muted', text: 'These open the existing technical tools. They run on their own scenes; the Rescue hypothesis is not transferred into them.' }),
+      h('div', { class: 'resc-row' }, ADVANCED_TOOLS.map((t) => h('button', {
+        type: 'button', class: 'resc-btn resc-btn-secondary', title: t.text, onclick: () => openAdvanced(t.module), text: t.label,
+      }))),
+      h('p', { class: 'small', text: `Defect CNN: ${cnn}.` }),
+      h('p', { class: 'small', text: `Offline status: ${offline}.` }),
+    ])
+  }
+
   // ---------- render ----------
   function render() {
     renderStepper()
@@ -1061,6 +1086,7 @@ export function mountRescueMode(root) {
         ? (state.hypothesisRun ? 'Operator-estimated hypothesis on the AI-estimated surface. Unobserved space is UNKNOWN, not free.' : 'AI-estimated surface, relative units. Not metric. Unobserved space is UNKNOWN, not free.')
         : 'Synthetic benchmark geometry. On the dashboard, coloured outlines show modelled risk.'
     }
+    if (state.step === 3 && panel?.classList) panel.append(advancedToolsCard())
     layout.className = showViewport ? 'resc-layout resc-layout-split' : 'resc-layout resc-layout-single'
     layout.replaceChildren(h('div', { class: 'resc-panel-col' }, [panel]), ...(showViewport ? [viewportWrap] : []))
     updateEngines()
