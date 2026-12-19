@@ -22,6 +22,8 @@ import {
 } from '../reconstruction/api.js'
 import { buildLoadRequest, buildRouteRequest, DEMO_SITE } from './rescue-site.js'
 import {
+  contactIssues,
+  toMetres,
   blockProblems,
   buildHypothesisScene,
   calibrateScale,
@@ -729,6 +731,7 @@ export function mountRescueMode(root) {
   function addBlock() {
     const d = state.hyp.draft
     const id = d.id.trim()
+    const mpu = state.hyp.calib?.metresPerUnit ?? 1
     const dims = d.dims.map((v) => Number(v))
     const problems = []
     if (!id) problems.push('Give the block an ID (for example SLAB-1).')
@@ -744,7 +747,7 @@ export function mountRescueMode(root) {
     state.hyp.blocks.push({
       id,
       type: d.type,
-      centreRel: d.centreRel,
+      centreM: d.centreRel ? toMetres(d.centreRel, mpu) : null,
       dimensionsM: dims,
       material: d.material.trim() || null,
       mass_kg: numOrNull(d.mass),
@@ -773,13 +776,14 @@ export function mountRescueMode(root) {
     if (!viewer || !riskGroup || state.source !== 'PHOTO') return
     clearRiskGroup()
     const mpu = state.hyp.calib?.metresPerUnit ?? 1
+    const badIds = new Set(contactIssues(state.hyp.blocks).flatMap((i) => [i.upper, i.lower]))
     for (const b of state.hyp.blocks) {
-      const colour = blockProblems(b).length ? 0x94a3b8 : 0x22c55e
+      const colour = badIds.has(b.id) ? 0xef4444 : blockProblems(b).length ? 0x94a3b8 : 0x22c55e
       const size = b.dimensionsM.map((v) => v / mpu)
       const geo = new THREE.BoxGeometry(...size)
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.2, depthWrite: false }))
       mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: colour })))
-      mesh.position.set(...b.centreRel)
+      mesh.position.set(...(b.centreM || [0, 0, 0]).map((v) => v / mpu))
       riskGroup.add(mesh)
     }
     for (const [p, colour] of [[state.hyp.pickA, 0xf59e0b], [state.hyp.pickB, 0xf59e0b], [state.hyp.draft.centreRel, 0x22d3ee]]) {
@@ -817,9 +821,26 @@ export function mountRescueMode(root) {
     const ready = hypothesisReadiness({ scale: calib, blocks: hyp.blocks })
     const blockRows = hyp.blocks.map((b) => {
       const p = blockProblems(b)
+      const axis = (i, label) => h('label', { class: 'resc-axis' }, [
+        h('span', { text: label }),
+        h('input', { type: 'number', step: 'any', value: b.centreM ? b.centreM[i].toFixed(3) : '', 'aria-label': `${b.id} ${label} centre (m)`,
+          onchange: (e) => {
+            // Operator correction of a position. Clears results that depended on the old geometry.
+            const v = Number(e.target.value)
+            if (!Number.isFinite(v)) return
+            b.centreM = b.centreM ? [...b.centreM] : [0, 0, 0]
+            b.centreM[i] = v
+            state.load = null
+            state.hypothesisRun = false
+            state.hyp.message = `${b.id} moved. Previous assessment cleared; run it again.`
+            render()
+            drawHypothesisOverlay()
+          } }),
+      ])
       return h('li', { class: p.length ? 'resc-block-incomplete' : 'resc-block-ready' }, [
         h('span', { text: `${b.id} (${b.type}) · ${b.dimensionsM.join(' × ')} m · ` }),
         h('span', { class: 'small', text: p.length ? `missing: ${p.join(', ')}` : 'complete (operator-declared)' }),
+        h('div', { class: 'resc-row' }, [axis(0, 'X (m)'), axis(1, 'Y (m)'), axis(2, 'Z (m)')]),
         h('button', { type: 'button', class: 'resc-btn resc-btn-ghost', onclick: () => removeBlock(b.id), text: 'Remove' }),
       ])
     })
@@ -881,6 +902,7 @@ export function mountRescueMode(root) {
       h('label', { class: 'resc-field', for: 'resc-extra' }, [h('span', { text: 'Extra mass on return (kg, 0 if none)' }),
         h('input', { type: 'number', min: '0', step: '5', id: 'resc-extra', value: String(state.returnExtraKg), oninput: (e) => { state.returnExtraKg = e.target.value } })]),
       hyp.message ? h('p', { class: 'resc-error', role: 'alert', text: hyp.message }) : null,
+      contactIssues(hyp.blocks).length ? h('div', { class: 'resc-error', role: 'alert' }, [h('strong', { text: 'Invalid support contacts (highlighted red in 3D):' }), h('ul', {}, contactIssues(hyp.blocks).map((i) => h('li', { text: i.message })))]) : null,
       !ready.ready && (hyp.blocks.length || calib)
         ? h('div', { class: 'resc-known' }, [h('h3', { text: 'Not computable yet: missing inputs' }), h('ul', {}, ready.problems.map((m) => h('li', { text: m })))])
         : null,
