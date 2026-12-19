@@ -1,0 +1,21 @@
+{
+ "note": "SYNTHETIC tapping pulse, direct path, SNR 10 dB",
+ "synthetic": true,
+ "true_source_m": [
+  1.5,
+  2.5,
+  1.2
+ ],
+ "bounds": {
+  "min": [
+   0,
+   0,
+   0
+  ],
+  "max": [
+   4,
+   4,
+   4
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "note": "SYNTHETIC white noise only (no source)",
+ "synthetic": true,
+ "true_source_m": null,
+ "bounds": {
+  "min": [
+   0,
+   0,
+   0
+  ],
+  "max": [
+   4,
+   4,
+   4
+  ]
+ }
+}

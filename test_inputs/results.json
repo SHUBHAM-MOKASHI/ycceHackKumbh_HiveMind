@@ -1,0 +1,276 @@
+[
+ {
+  "case": "photo/01_northridge_apartment_leanto",
+  "input": "01_northridge_apartment_leanto.jpg",
+  "http": 200,
+  "summary": "OK labels=['spalling', 'exposed_reinforcement', 'corrosion'] uncertain=[]"
+ },
+ {
+  "case": "photo/02_northridge_mall_aerial",
+  "input": "02_northridge_mall_aerial.jpg",
+  "http": 200,
+  "summary": "UNCERTAIN labels=['spalling', 'exposed_reinforcement', 'corrosion'] uncertain=['efflorescence']"
+ },
+ {
+  "case": "generate/v_shape_seed42",
+  "input": {
+   "type": "v_shape",
+   "seed": 42
+  },
+  "http": 200,
+  "summary": "v_shape-g1-s0042-abe00f03-settled-21f79cb1 blocks=4 settle=CONVERGED"
+ },
+ {
+  "case": "keystones/v_shape",
+  "input": "v_shape-g1-s0042-abe00f03-settled-21f79cb1",
+  "http": 200,
+  "summary": "counts={'KEYSTONE': 2, 'SAFE_UNDER_TEST': 2, 'INCONCLUSIVE': 0} RED=['wall_left', 'wall_right']"
+ },
+ {
+  "case": "voids/v_shape",
+  "input": "v_shape-g1-s0042-abe00f03-settled-21f79cb1",
+  "http": 200,
+  "summary": "cavities=2 openings=4 passable=['cavity_0_o0', 'cavity_0_o1', 'cavity_1_o0', 'cavity_1_o1']"
+ },
+ {
+  "case": "route/v_shape_valid",
+  "input": {
+   "scene_id": "v_shape-g1-s0042-abe00f03-settled-21f79cb1",
+   "entry": [
+    -2.046,
+    2.2,
+    0.55
+   ],
+   "target": [
+    -2.05,
+    -0.0,
+    0.55
+   ],
+   "target_source": "SYNTHETIC"
+  },
+  "http": 200,
+  "summary": "CANDIDATE_RESCUE_ROUTE OK len=2.494650479 clear=0.374264069 collisions=0"
+ },
+ {
+  "case": "route/v_shape_target_inside_block",
+  "input": {
+   "scene_id": "v_shape-g1-s0042-abe00f03-settled-21f79cb1",
+   "entry": [
+    -2.046,
+    2.2,
+    0.55
+   ],
+   "target": [
+    -3.125,
+    0.0,
+    1.5
+   ],
+   "target_source": "SYNTHETIC"
+  },
+  "http": 200,
+  "summary": "NOT_COMPUTABLE target point lies inside block wall_left; choose a point in open space"
+ },
+ {
+  "case": "structural/v_shape_200kg_no_material",
+  "input": {
+   "rescuer_load_n": 1962
+  },
+  "http": 200,
+  "summary": "target=NOT_ASSESSABLE lambda=1000.0"
+ },
+ {
+  "case": "structural/v_shape_200kg_sigma20MPa",
+  "input": {
+   "rescuer_load_n": 1962,
+   "material": {
+    "sigma_c_pa": 20000000.0,
+    "source": "operator test value (not measured)",
+    "status": "SOURCED"
+   }
+  },
+  "http": 200,
+  "summary": "target=TARGET_MET modes=[('rigid_equilibrium ', 'ASSESSED', 1000.0), ('contact_bearing (L', 'ASSESSED', 1000.0), ('fem_member_check', 'UNAVAILABLE', None)]"
+ },
+ {
+  "case": "shoring/v_shape",
+  "input": "v_shape-g1-s0042-abe00f03-settled-21f79cb1",
+  "http": 200,
+  "summary": "wall_left: 3.43 m -> 0.003 m SAFE_UNDER_TEST; wall_right: 3.43 m -> 0.003 m SAFE_UNDER_TEST"
+ },
+ {
+  "case": "generate/a_frame_seed42",
+  "input": {
+   "type": "a_frame",
+   "seed": 42
+  },
+  "http": 200,
+  "summary": "a_frame-g1-s0042-3d309742-settled-21f79cb1 blocks=3 settle=CONVERGED"
+ },
+ {
+  "case": "keystones/a_frame",
+  "input": "a_frame-g1-s0042-3d309742-settled-21f79cb1",
+  "http": 200,
+  "summary": "counts={'KEYSTONE': 1, 'SAFE_UNDER_TEST': 2, 'INCONCLUSIVE': 0} RED=['support_center']"
+ },
+ {
+  "case": "voids/a_frame",
+  "input": "a_frame-g1-s0042-3d309742-settled-21f79cb1",
+  "http": 200,
+  "summary": "cavities=4 openings=10 passable=['cavity_1_o0', 'cavity_1_o1', 'cavity_2_o0', 'cavity_2_o1']"
+ },
+ {
+  "case": "route/a_frame_valid",
+  "input": {
+   "scene_id": "a_frame-g1-s0042-3d309742-settled-21f79cb1",
+   "entry": [
+    -0.936,
+    2.2,
+    0.55
+   ],
+   "target": [
+    -0.94,
+    -0.0,
+    0.55
+   ],
+   "target_source": "SYNTHETIC"
+  },
+  "http": 200,
+  "summary": "CANDIDATE_RESCUE_ROUTE OK len=2.400665596 clear=0.55 collisions=0"
+ },
+ {
+  "case": "route/a_frame_target_inside_block",
+  "input": {
+   "scene_id": "a_frame-g1-s0042-3d309742-settled-21f79cb1",
+   "entry": [
+    -0.936,
+    2.2,
+    0.55
+   ],
+   "target": [
+    0.0,
+    0.0,
+    1.5
+   ],
+   "target_source": "SYNTHETIC"
+  },
+  "http": 200,
+  "summary": "NOT_COMPUTABLE target point lies inside block support_center; choose a point in open space"
+ },
+ {
+  "case": "structural/a_frame_200kg_no_material",
+  "input": {
+   "rescuer_load_n": 1962
+  },
+  "http": 200,
+  "summary": "target=NOT_ASSESSABLE lambda=1000.0"
+ },
+ {
+  "case": "structural/a_frame_200kg_sigma20MPa",
+  "input": {
+   "rescuer_load_n": 1962,
+   "material": {
+    "sigma_c_pa": 20000000.0,
+    "source": "operator test value (not measured)",
+    "status": "SOURCED"
+   }
+  },
+  "http": 200,
+  "summary": "target=TARGET_MET modes=[('rigid_equilibrium ', 'ASSESSED', 1000.0), ('contact_bearing (L', 'ASSESSED', 1000.0), ('fem_member_check', 'UNAVAILABLE', None)]"
+ },
+ {
+  "case": "shoring/a_frame",
+  "input": "a_frame-g1-s0042-3d309742-settled-21f79cb1",
+  "http": 200,
+  "summary": "support_center: 3.45 m -> 0.002 m SAFE_UNDER_TEST"
+ },
+ {
+  "case": "remove/wall_left",
+  "input": "wall_left",
+  "http": 200,
+  "summary": "KEYSTONE max_disp=3.43432018 "
+ },
+ {
+  "case": "remove/slab_left",
+  "input": "slab_left",
+  "http": 200,
+  "summary": "SAFE_UNDER_TEST max_disp=0.0 "
+ },
+ {
+  "case": "remove/no_such_block",
+  "input": "no_such_block",
+  "http": 404,
+  "summary": "None max_disp=None block 'no_such_block' is not in scene v_shape-g1-s0042-abe00f03-settled-21f79cb1"
+ },
+ {
+  "case": "import/01_table_with_block.obj",
+  "input": "01_table_with_block.obj",
+  "http": 200,
+  "summary": "import-01_table_with_block-b3a2c123 blocks=4 dropped=1 warnings=0 keystones={'KEYSTONE': 3, 'SAFE_UNDER_TEST': 1, 'INCONCLUSIVE': 0}"
+ },
+ {
+  "case": "import/02_lean_to_blocks.json",
+  "input": "02_lean_to_blocks.json",
+  "http": 200,
+  "summary": "import-02_lean_to_blocks-743d04c8 blocks=3 dropped=0 warnings=0 keystones={'KEYSTONE': 1, 'SAFE_UNDER_TEST': 2, 'INCONCLUSIVE': 0}"
+ },
+ {
+  "case": "import/03_wall_and_slab.stl",
+  "input": "03_wall_and_slab.stl",
+  "http": 200,
+  "summary": "import-03_wall_and_slab-900316b3 blocks=2 dropped=0 warnings=1 keystones={'KEYSTONE': 0, 'SAFE_UNDER_TEST': 2, 'INCONCLUSIVE': 0}"
+ },
+ {
+  "case": "import/04_two_boxes_cloud.xyz",
+  "input": "04_two_boxes_cloud.xyz",
+  "http": 200,
+  "summary": "import-04_two_boxes_cloud-fc739692 blocks=2 dropped=0 warnings=1 keystones={'KEYSTONE': 0, 'SAFE_UNDER_TEST': 2, 'INCONCLUSIVE': 0}"
+ },
+ {
+  "case": "import/90_bad_format.fbx",
+  "input": "90_bad_format.fbx",
+  "http": 422,
+  "summary": "unsupported file type '.fbx' (use JSON blocks, OBJ, STL, PLY, XYZ or CSV)"
+ },
+ {
+  "case": "import/91_broken.json",
+  "input": "91_broken.json",
+  "http": 422,
+  "summary": "Expecting property name enclosed in double quotes: line 1 column 26 (char 25)"
+ },
+ {
+  "case": "import/92_empty.obj",
+  "input": "92_empty.obj",
+  "http": 422,
+  "summary": "no geometry found in the file"
+ },
+ {
+  "case": "detect/01_tapping_source",
+  "input": "01_tapping_source",
+  "http": 200,
+  "summary": "SURVIVOR_CANDIDATE est=[1.5116573191320124, 2.5010896274527554, 1.195933733788657] error_m=0.012 reason=R1-R5 rule gate passed"
+ },
+ {
+  "case": "detect/02_weak_source_snr_-5dB",
+  "input": "02_weak_source_snr_-5dB",
+  "http": 200,
+  "summary": "SURVIVOR_CANDIDATE est=[1.4779584659958886, 2.547194028562111, 1.7870783109182837] error_m=0.589 reason=R1-R5 rule gate passed"
+ },
+ {
+  "case": "detect/03_decoy_white_noise",
+  "input": "03_decoy_white_noise",
+  "http": 200,
+  "summary": "DECOY_REJECTED est=None error_m=None reason=Physics/rule gate rejected: R1_residual, R2_closure, R3_subset_stable"
+ },
+ {
+  "case": "detect/04_decoy_generator_tone",
+  "input": "04_decoy_generator_tone",
+  "http": 200,
+  "summary": "DECOY_REJECTED est=None error_m=None reason=Physics/rule gate rejected: R2_closure, R3_subset_stable, R4_not_harmonic"
+ },
+ {
+  "case": "detect/bad_only_3_channels",
+  "input": "3 wav + 6 positions",
+  "http": 422,
+  "summary": "at least 4 waveform channels are required for subset stability checks"
+ }
+]
