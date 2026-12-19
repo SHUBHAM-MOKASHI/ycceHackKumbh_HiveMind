@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import tempfile
 from pathlib import Path
 from unittest import mock
+import wave
 
 import pytest
 import torch
+import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -21,6 +24,28 @@ def _make_png_bytes(size=(64, 64)) -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", size, color=(120, 120, 120)).save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _part_a_files() -> list[tuple[str, tuple[str, bytes, str]]]:
+    rng = np.random.default_rng(23)
+    files = []
+    for i in range(4):
+        pcm = np.clip(rng.normal(0, 0.1, 2400) * 32767, -32768, 32767).astype("<i2").tobytes()
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(48000)
+            handle.writeframes(pcm)
+        files.append(("waveforms", ("ch%d.wav" % i, buf.getvalue(), "audio/wav")))
+    positions = json.dumps([
+        {"id": "s0", "pos": [0, 0, 0]},
+        {"id": "s1", "pos": [1, 0, 0]},
+        {"id": "s2", "pos": [0, 1, 0]},
+        {"id": "s3", "pos": [1, 1, 0]},
+    ]).encode("utf-8")
+    files.insert(0, ("positions", ("positions.json", positions, "application/json")))
+    return files
 
 
 @pytest.fixture()
@@ -49,6 +74,23 @@ def test_health_endpoint_separates_backend_and_model_readiness(client: TestClien
     assert body["model_available"] is False
     assert body["execution_readiness"]["backend"] == "READY"
     assert body["execution_readiness"]["defect_cnn"] == "MODEL_UNAVAILABLE"
+    assert body["execution_readiness"]["structural"] == "READY"
+    assert body["execution_readiness"]["routing"] == "READY"
+    assert body["execution_readiness"]["detection"] == "READY"
+    assert "structural" in body["supported_capabilities"]
+
+
+def test_netcheck_reports_isolated_when_both_probes_fail(client: TestClient) -> None:
+    with mock.patch("server.routes.health.socket.setdefaulttimeout"), \
+         mock.patch("server.routes.health.socket.getaddrinfo", side_effect=OSError("isolated")), \
+         mock.patch("server.routes.health.socket.create_connection", side_effect=OSError("isolated")), \
+         mock.patch("server.routes.health.subprocess.run") as git:
+        git.return_value.stdout = "deadbeef"
+        res = client.get("/api/netcheck")
+    assert res.status_code == 200
+    assert res.json()["isolated"] is True
+    assert res.json()["dns_ok"] is False
+    assert res.json()["outbound_ok"] is False
 
 
 def test_valid_image_upload_with_missing_checkpoint_returns_unknown(client: TestClient, no_checkpoint) -> None:
@@ -131,10 +173,31 @@ def test_temp_files_are_cleaned_up_even_on_error() -> None:
     assert before == after
 
 
-def test_part_a_boundary_returns_not_implemented(client: TestClient) -> None:
+def test_part_a_missing_upload_returns_validation_error(client: TestClient) -> None:
     res = client.post("/api/detect", json={})
-    assert res.status_code == 501
-    assert res.json()["status"] == "NOT_COMPUTABLE"
+    assert res.status_code == 422
+    assert "detail" in res.json()
+
+
+def test_part_a_accepts_four_wav_channels_and_positions(client: TestClient) -> None:
+    # TestClient requires each repeated multipart field to be represented by a list of tuples.
+    res = client.post(
+        "/api/detect",
+        data={"fs": "48000"},
+        files=_part_a_files(),
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["n_sensors"] == 4
+    assert body["decision"] in ("NO_SOURCE", "DECOY_REJECTED", "NOT_COMPUTABLE", "SURVIVOR_CANDIDATE")
+
+
+def test_part_a_unexpected_failure_is_not_converted_to_input_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("server.routes.stubs.pairwise_tdoa", mock.Mock(side_effect=RuntimeError("pipeline failure")))
+    with pytest.raises(RuntimeError, match="pipeline failure"):
+        client.post("/api/detect", data={"fs": "48000"}, files=_part_a_files())
 
 
 def test_part_b_endpoints_validate_and_reject_unknown_scenes(client: TestClient) -> None:

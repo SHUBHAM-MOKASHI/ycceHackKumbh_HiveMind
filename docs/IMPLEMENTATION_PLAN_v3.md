@@ -551,13 +551,14 @@ The handbook specifies "local peer-to-peer squad sync (Yjs/Automerge over local 
 
 ```js
 new WebrtcProvider('subsurface', ydoc, {
-  signaling: ['ws://192.168.x.x:4444']   // local only — remove public defaults
+  signaling: ['ws://192.168.1.10:4444'], // private LAN only
+  peerOpts: { config: { iceServers: [] } } // no public STUN/TURN
 })
 ```
 
-Data channels are peer-to-peer; only signalling touches the local box. **The public signalling
-server defaults are an air-gap failure waiting to happen in front of judges — remove them.**
-Keep `y-websocket` as a documented fallback branch. Persist with `y-indexeddb`.
+Data channels are peer-to-peer; only signalling touches the local box. The app removes upstream
+public signaling and ICE defaults at build time and rejects non-local signaling hosts. An optional
+room passphrase requires a secure browser context (HTTPS or localhost). Persist with `y-indexeddb`.
 
 ### 12.2 Test two scenarios separately
 

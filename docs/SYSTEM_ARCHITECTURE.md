@@ -289,7 +289,7 @@ flowchart LR
 | Pathfinding | own A* on NumPy grid (`heapq`) | — | pathfinding3d: little gain for a custom cost; RRT*: not needed for voxel MVP |
 | FEM cross-check | OpenSeesPy | optional | Not on the critical path |
 | Frontend | existing Vite + three | Node not installed here | React/R3F/Tailwind: would require a rewrite (brief forbids) |
-| Sync | Yjs + y-webrtc (LAN signalling), y-indexeddb | not started | Automerge: no advantage here |
+| Sync | Yjs + y-webrtc (LAN signalling), y-indexeddb | removal playback MVP implemented; physical two-device validation pending | Automerge: no advantage here |
 
 ---
 
@@ -311,4 +311,4 @@ The existing UI uses RED `#d62828`, AMBER `#f6aa1c`, GREEN `#2a9d8f` (ISH.md §3
 ## 10. Offline operation and sync
 - Runtime: `uvicorn` on 127.0.0.1 serves the API and `ui/dist`. Model checkpoint and scenes are local files. `/api/netcheck` is logged into every evaluation report.
 - Packaging: `pip download` wheels and npm tarballs into `vendor/` while online. Then do a clean-clone install test with Wi-Fi off (v3 §12.3).
-- Sync (P7): a Yjs document shares operations (removed blocks, props, rescuer point, annotations, labels). y-webrtc with a **LAN-only signalling URL** (public defaults removed), y-indexeddb persistence, y-websocket fallback. Large artifacts (grids, frames, images) are not CRDT-synced. They are fetched from the host by hash. Conflict policy: append-only op log, with last-writer-wins only for scalar UI state.
+- Sync (P7 MVP): a Yjs append-only log shares removal response/playback payloads (up to 2 MB per action; 100 actions per room). Peers must load the same scene. y-webrtc requires an explicitly configured private-LAN signaling URL; the build removes public signaling and STUN defaults, and peer ICE servers are empty. y-indexeddb persists room history locally. Other state (props, rescuer point, annotations and labels), large artifacts and physical two-device validation remain pending; no y-websocket fallback is implemented.

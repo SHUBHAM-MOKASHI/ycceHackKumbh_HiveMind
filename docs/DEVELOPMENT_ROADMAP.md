@@ -93,7 +93,7 @@ Evaluation value: unlocks P2–P6 and the stage test. **This is the critical-pat
 |---|---|---|---|---|
 | P7.1 Wire all real endpoints; remove 501 stubs one by one | P1–P6 | 2–3 h | End-to-end demo on one machine | Airplane-mode run with netcheck isolated |
 | P7.2 BLUE/CYAN/UNKNOWN styling, assumption and provenance tags in panels | P7.1 | 2 h | UI | Wording rules (PLAN.md §8) respected |
-| P7.3 Yjs sync over LAN (y-webrtc, local signalling) | P7.1 | 3–4 h | `sync/` | Two physical devices share a removal action |
+| P7.3 Yjs sync over LAN (y-webrtc, local signalling) | P7.1 | Implemented (MVP) | `ui/src/sync.js` | Removal playback sharing is coded; two physical devices still need to verify it |
 | P7.4 EVAL_REPORT generator | all | 2 h | `make eval` | Every number traceable to a run artefact |
 
 ---
@@ -104,7 +104,7 @@ The v3 plan's freeze is **07:30 on 19 Dec**. If that still applies, the full roa
 
 **Keep:** Step 0 · P0.1–P0.5 (training runs in the background) · P1.1, P1.2, P1.5 · P2.1–P2.3 · P3.1, P3.2 · P4.1, P4.3 · P5.1, P5.4 · P6.1 · P7.1.
 
-**Defer:** P0.6 DS-conv ablation · P1.3 extra collapse types (keep irregular only if time allows) · P1.4 mesh import · P3.3 full 200-seed sweep (run a smaller N and **report that N**) · P4.2 at full scale · P5.2 sweep UI · P5.3 · P6.3 · P7.3 sync.
+**Defer:** P0.6 DS-conv ablation · P1.3 extra collapse types (keep irregular only if time allows) · P1.4 mesh import · P3.3 full 200-seed sweep (run a smaller N and **report that N**) · P4.2 at full scale · P5.2 sweep UI · P5.3 · P6.3 · physical P7.3 sync rehearsal.
 
 **Never cut:** interactive keystone removal on a real generated scene · honest MET or NOT MET for FoS · the `NO_FEASIBLE_ROUTE` / `BREACH_REQUIRED` cases · offline proof.
 

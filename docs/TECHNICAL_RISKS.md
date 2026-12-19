@@ -10,7 +10,7 @@ Severity: **Critical** (could void a gate or invalidate a claim) · **High** · 
 
 | ID | Risk | Sev. | Evidence | Mitigation |
 |---|---|---|---|---|
-| R-01 | **Part A is entirely unimplemented**, yet carries 25 points and half the live stage test | Critical | No `part_a/` on any branch; `/api/detect` returns 501 | Assign an owner now. Part B's router accepts a fixture `detection.json` so the two parts can proceed in parallel. |
+| R-01 | **Part A is implemented only as an uncalibrated local MVP**; real blind-file performance is unknown | Critical | `part_a/` provides GCC-PHAT, multilateration and rule gating; `/api/detect` is live | Calibrate only on a representative team-owned synthetic/dev set. Never present synthetic benchmark results as real-file recall or zero false alarms. |
 | R-02 | All code is on the unmerged branch PR #1. Part B on `main` would conflict. | High | `main` is docs only | Merge first (ROADMAP 0.1) |
 | R-03 | Scope versus time: the full blueprint is about 60–80 h (estimate) and the v3 freeze is 07:30 on 19 Dec | Critical | ROADMAP cut line | Follow the cut line. Report deferred items as "not implemented". |
 | R-04 | Demo-machine environment: no Python on PATH, Anaconda torch fails (OpenMP clash), no Node, PyBullet Windows wheels uncertain | High | §2.3 of PROJECT_UNDERSTANDING | Clean venv. Check `pip install pybullet` early. Fallback: install MSVC Build Tools, or use a Python version that has wheels. |
@@ -68,9 +68,9 @@ Severity: **Critical** (could void a gate or invalidate a claim) · **High** · 
 
 | ID | Risk | Sev. | Mitigation |
 |---|---|---|---|
-| R-50 | y-webrtc's default public signalling servers break the air gap | High | LAN signalling only. A grep check of the build (ISH.md §6). |
-| R-51 | A dependency fetches models or data at runtime | Medium | No network calls at runtime. `tools/no_external_urls.py` (planned). Airplane-mode rehearsal. |
-| R-52 | Two browser tabs presented as multi-device sync | Medium | Test on two physical devices (v3 §12.2) |
+| R-50 | y-webrtc or simple-peer defaults contact public signalling/ICE endpoints | High | Vite build transform removes upstream public defaults; clients require a validated LAN signaling URL and empty ICE server list. Static audit covers HTTP(S), WS(S), STUN and TURN endpoints. Airplane-mode rehearsal remains required. |
+| R-51 | A dependency fetches models or data at runtime | Medium | Static runtime/build URL audit passes; it cannot detect every dynamic request. Airplane-mode rehearsal remains required. |
+| R-52 | Browser tabs presented as multi-device sync | Medium | Sync MVP is implemented, but two physical devices have not been tested (v3 §12.2). |
 
 ---
 

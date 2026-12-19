@@ -7,12 +7,16 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "sync:signaling": "y-webrtc-signaling",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "vite": "^8.4.3"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "y-indexeddb": "^9.0.12",
+    "y-webrtc": "^10.3.0",
+    "yjs": "^13.6.33"
   }
 }
