@@ -23,3 +23,11 @@ All runtime operations in SUB-SURFACE are strictly offline (zero external APIs, 
 1. Install Python dependencies into `.venv` (`fastapi`, `uvicorn`, `python-multipart`, `torch`, `transformers`, `scipy`, `numpy`, `pillow`, `pytest`, `httpx`).
 2. Install Node dependencies (`npm --prefix ui ci` and `npm --prefix ui run build`).
 3. Pre-populate `%USERPROFILE%\.cache\huggingface\hub\models--depth-anything--Depth-Anything-V2-Small-hf` before disconnecting internet access.
+
+
+## Rescue Mode offline status (final sprint, 2026-12-19)
+
+- Verified with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`: browser run captured zero external requests.
+- Depth Anything V2 Small must already be in the local Hugging Face cache (see the steps above).
+- Not verified: a run with the external network physically disconnected. Do this before judging if time allows.
+- Defect CNN checkpoint `models/defect_cnn/checkpoints/best.pt` is absent on this machine; the health endpoint reports MODEL UNAVAILABLE.

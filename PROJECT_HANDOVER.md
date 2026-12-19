@@ -511,3 +511,11 @@ python -m unittest discover -s models/defect_cnn/tests -p "test_*.py" -v
   - Integrated CODEBRIM ingestion/grouped-split modules & `TRAINING_RESULTS.md` (`models/defect_cnn/codebrim*.py`), `ui/src/cnn.js` honest lifecycle label, and `server/tests/test_server.py` `BUG-01` fix (`9 / 9` `pytest` pass) from `origin/part-b-blueprint`.
   - Unified backend startup in `server/app.py` (mounts `health`, `defects`, `reconstruction`, `scientific`, `stubs`, and static `ui/dist/` on `127.0.0.1:8000` — verified `200 OK` across all endpoints).
   - `models/defect_cnn/tests`: `97 passed, 1 skipped`; `ui` tests: `115 / 115 passed`; `vite build`: `222 ms`.
+
+
+## Rescue Mode handover (final sprint, 2026-12-19)
+
+- Integration branch: `integration/sub-surface-final` now contains `feat/rescue-phase2` (see the merge commit and [FINAL_COMPLETION_REPORT.md](FINAL_COMPLETION_REPORT.md)).
+- Not merged to `main`. Teammate branches (`feat/photo-to-3d`, `codebrim-ingestion`, `part-b-*`) were not changed by this work.
+- Unfinished: candidate route for operator hypotheses; in-app removal and shoring (reached via Advanced tools); defect CNN activation (checkpoint not present); LAN synchronization (no branch exists); OpenSeesPy/CivilEngPy (deferred, not installed).
+- Port 8000 belongs to a teammate's server; use 8010 for isolated tests.

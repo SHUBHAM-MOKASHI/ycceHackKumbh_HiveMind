@@ -20,3 +20,11 @@ npm --prefix ui run dev -- --port 5180 --strictPort
 ```
 
 Open `http://localhost:5180/` and see [JUDGE_DEMO_GUIDE.md](JUDGE_DEMO_GUIDE.md) and [OFFLINE_ASSETS.md](OFFLINE_ASSETS.md).
+
+
+## Rescue Mode (final sprint, 2026-12-19)
+
+Rescue Mode is the default interface. Advanced Mode (top-bar button) keeps every technical tool.
+Startup: `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 .venv/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8010`
+(build the UI first with `npm --prefix ui run build`; the backend serves `ui/dist`).
+Status and limits are in [FINAL_COMPLETION_REPORT.md](FINAL_COMPLETION_REPORT.md).

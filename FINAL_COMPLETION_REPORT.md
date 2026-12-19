@@ -44,3 +44,13 @@ Commits on this branch: `8626664` (Phase 2 calibration and annotation), plus the
 - Results are rigid-block equilibrium of declared bodies. They are not reinforced-concrete bending, shear, or punching assessments.
 - Unknown space is never free. No route is certified safe.
 - The photographed structure is not claimed to match the hypothesis scene.
+
+## Final sprint update (2026-12-19)
+
+- **Integration:** `feat/rescue-phase2` fast-forwards `integration/sub-surface-final` (no conflicts; the integration branch was an ancestor). Teammate branches not changed. Not merged to `main`.
+- **Candidate route for operator hypotheses:** NOT integrated in Rescue Mode. Reached through the Advanced "Candidate rescue route" button (existing route planner, its own scene). The Rescue hypothesis is not transferred.
+- **Critical blocks, removal, shoring:** NOT built into Rescue Mode. Reached through the Advanced "Assess critical blocks", "Evaluate shoring" buttons (existing tools, their own scenes).
+- **Acoustic:** "Detect possible survivor" opens the existing Advanced Life Detection module. Candidate only; no new experiments; earlier limitations stand (recall about 3.33% and decoy false-positive rate 7.67% on the heterogeneous synthetic baseline, not re-run).
+- **CNN:** MODEL UNAVAILABLE (checkpoint absent; health endpoint reports `model_available: false`).
+- **Verification after the final change:** 17/17 browser checks pass (0 console errors, 0 bad responses, 0 external requests). UI tests 142/142. Backend unchanged since the full run (389 passed, 3 skipped, 0 failed).
+- **Not done:** a run with the network physically disconnected; 1920×1080 and 1366×768 layout checks; EOM/LAN sync; OpenSeesPy/CivilEngPy (deferred, not installed).

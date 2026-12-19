@@ -50,3 +50,16 @@ The toolbar **Intervention comparison state** selector explicitly separates thre
 2. Select `SYNTHETIC: Buried knock source (10 dB)` → click **Load Acoustic Demo** → inspect the 5 cyan sensor cones, search-volume bounds, and real waveform traces.
 3. Click **Run acoustic localization** → observes `SURVIVOR CANDIDATE (CANDIDATE_CONSISTENT)`, uncertainty ellipsoid, and 500-point likelihood cloud. *(Note: candidate never confirms a person; ideal homogeneous accuracy does not apply to real rubble.)*
 4. Switch the selector to `Surface generator decoy` (`DECOY REJECTED`), `Diffuse noise` (`NO SOURCE`), `Insufficient sensors` (`INSUFFICIENT_SENSORS`), and `Cross-plane mirror ambiguity` (`MIRROR_AMBIGUITY`) to demonstrate honest refusal and decoy rejection.
+
+
+## Rescue Mode demo paths (final sprint, 2026-12-19)
+
+**Demo A: real photograph (operator-assisted, NOT the photographed structure).**
+1. Upload the real disaster photo, click Analyze Disaster Site (offline depth and point cloud, relative units).
+2. Calibrate: pick two points on the 3D view, enter the measured distance you actually have. The scale is OPERATOR-ESTIMATED.
+3. Annotate blocks (dimensions, centre, mass, friction, contact limit). Invalid support contacts turn red and block the run.
+4. Run the hypothesis. Missing inputs show NOT COMPUTABLE with the reasons.
+
+**Demo B: labelled synthetic benchmark.** Use "Use the labelled synthetic demo site". It shows the modelled 200 kg additional-capacity result, the candidate route (labelled candidate, never safe), and the Advanced tools card. Removal and shoring run inside Advanced Mode.
+
+Never present the synthetic numbers as measurements of a real site.

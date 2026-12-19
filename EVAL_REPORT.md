@@ -38,3 +38,15 @@ Evaluated across `50` seeds × `3` depths (`2.0 m`, `5.0 m`, `8.0 m`) × `6` SNR
 - **Recall:** `10 / 10` (**100.0%**, 95% CI `[69.15%, 100.0%]`)
 - **Localization Error:** Mean `0.051 m`, Median `0.036 m`, p90 `0.115 m`, Max `0.152 m`
 - **Honesty Note:** Homogeneous single-velocity control accuracy (`~3.6 cm` at `5 m` / `~1.1 mm` ideal) does **not** represent heterogeneous rubble localization accuracy (`2.209 m` median error above).
+
+
+## Rescue Mode verification (final sprint, 2026-12-19)
+
+Executed results only. Full detail is in [FINAL_COMPLETION_REPORT.md](FINAL_COMPLETION_REPORT.md).
+
+- Backend: `pytest server/tests reconstruction models/defect_cnn/tests` → 389 passed, 3 skipped, 0 failed.
+- Frontend: `node --test test/*.test.js` → 142 pass, 0 fail. `vite build` succeeds.
+- Browser (Chrome, port 8010): 17/17 checks pass, 0 console errors, 0 bad responses, 0 external requests.
+- Synthetic benchmark (slab on piers, rigid-block): 8,493.7 kg additional at 200 kg; 8,343.7 kg at 350 kg (synthetic, not a site measurement).
+- Operator hypothesis (backend): consistent slab-on-column → OK, entry multiplier 17.98; floating slab → INFEASIBLE; missing mass → NOT_COMPUTABLE.
+- Not evaluated in this sprint: candidate route for operator hypotheses, critical-block removal and shoring on operator scenes, CNN (MODEL UNAVAILABLE), new acoustic experiments. Acoustic figures above are the earlier reported numbers and were not re-run.
