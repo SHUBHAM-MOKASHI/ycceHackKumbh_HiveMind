@@ -540,6 +540,31 @@ export function createReconViewer(container, { onSelect = () => {}, onHover = ()
     }
   }
 
+  /** Nearest visible cloud point to a client-space click (within radiusPx). Returns { index, position } or null. */
+  function nearestCloudPoint(clientX, clientY, radiusPx = 24) {
+    if (!cloudData || !camera) return null
+    const rect = renderer.domElement.getBoundingClientRect()
+    const px = clientX - rect.left
+    const py = clientY - rect.top
+    const pos = cloudData.positions
+    const v = new THREE.Vector3()
+    let best = -1
+    let bestD = radiusPx * radiusPx
+    for (let i = 0; i < cloudData.count; i++) {
+      v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).project(camera)
+      if (v.z < -1 || v.z > 1) continue
+      const sx = ((v.x + 1) / 2) * rect.width
+      const sy = ((1 - v.y) / 2) * rect.height
+      const d = (sx - px) * (sx - px) + (sy - py) * (sy - py)
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    }
+    if (best < 0) return null
+    return { index: best, position: [pos[best * 3], pos[best * 3 + 1], pos[best * 3 + 2]] }
+  }
+
   function screenPointOf(position) {
     const rect = renderer.domElement.getBoundingClientRect()
     const v = new THREE.Vector3(...position).project(camera)
@@ -720,6 +745,7 @@ export function createReconViewer(container, { onSelect = () => {}, onHover = ()
     setSectionHeight,
     setDepthClip,
     setProjection,
+    nearestCloudPoint,
     fitView,
     setActive,
     screenPointOf,

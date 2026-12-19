@@ -77,7 +77,9 @@ export const PHOTO_CAPACITY_REASON =
 
 /** Capacity for the active site source. A photo-only site never gets a capacity value. */
 export function capacityForSource({ source, response, proposedKg }) {
-  if (source !== 'SYNTHETIC') return notComputable(PHOTO_CAPACITY_REASON)
+  // Photo-only geometry has no metric scale. An operator hypothesis or synthetic benchmark may be computed,
+  // and the caller labels which one it is.
+  if (source !== 'SYNTHETIC' && source !== 'HYPOTHESIS') return notComputable(PHOTO_CAPACITY_REASON)
   return deriveCapacity({ response, proposedKg })
 }
 

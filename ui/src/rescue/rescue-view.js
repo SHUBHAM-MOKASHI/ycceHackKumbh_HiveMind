@@ -22,6 +22,14 @@ import {
 } from '../reconstruction/api.js'
 import { buildLoadRequest, buildRouteRequest, DEMO_SITE } from './rescue-site.js'
 import {
+  blockProblems,
+  buildHypothesisScene,
+  calibrateScale,
+  contactLimitsFrom,
+  hypothesisReadiness,
+  loadTargetFor,
+} from './hypothesis.js'
+import {
   capacityForSource,
   classifyBlocks,
   DEFAULT_RESCUE_LOAD_KG,
@@ -40,9 +48,15 @@ const MESH_COLUMNS = 320
 const STEPS = Object.freeze([
   { id: 'upload', label: '1 · Upload photo' },
   { id: 'analyze', label: '2 · Analyze site' },
-  { id: 'inputs', label: '3 · Rescue inputs' },
+  { id: 'inputs', label: '3 · Inputs & calibration' },
   { id: 'dashboard', label: '4 · Rescue dashboard' },
 ])
+
+function blankDraft() {
+  return { id: '', type: 'slab', dims: ['', '', ''], material: '', mass: '', density: '', friction: '', support: '', fixed: false, supportedBy: 'ground', limit: '', centreRel: null }
+}
+const numOrNull = (v) => (String(v ?? '').trim() === '' ? null : Number(v))
+const BLOCK_TYPES = ['slab', 'column', 'beam', 'wall', 'rubble_block', 'proposed_support']
 
 const ICON = { pending: '○', running: '…', done: '✓', failed: '✗', skipped: '–' }
 
@@ -100,6 +114,20 @@ export function mountRescueMode(root) {
     progress: [],
     error: null,
     token: 0,
+    sha256: null,
+    hypothesisRun: false,
+    hypProblems: [],
+    hyp: {
+      pickA: null,
+      pickB: null,
+      measured: '',
+      calib: null,
+      blocks: [],
+      arm: null, // 'A' | 'B' | 'centre' while waiting for a click on the 3D view
+      loadBlockId: null,
+      draft: blankDraft(),
+      message: '',
+    },
   }
 
   // Stable DOM nodes. The 3D viewer binds to viewportHost, so it survives every re-render.
@@ -115,6 +143,22 @@ export function mountRescueMode(root) {
   const stepper = h('ol', { class: 'resc-stepper', 'aria-label': 'Rescue workflow steps' })
   const engineLine = h('p', { class: 'resc-engines small', role: 'status' }, 'Checking local engines…')
   const layout = h('div', { class: 'resc-layout' })
+  // Picking: when an arm is set, the next click on the 3D view takes the nearest cloud point.
+  viewportHost.addEventListener('click', (e) => {
+    if (!state.hyp.arm || !viewer) return
+    const hit = viewer.nearestCloudPoint(e.clientX, e.clientY)
+    if (!hit) {
+      state.hyp.message = 'No point of the reconstruction is near that click. Click closer to the reconstructed surface.'
+      return render()
+    }
+    if (state.hyp.arm === 'A') { state.hyp.pickA = hit.position; state.hyp.calib = null }
+    else if (state.hyp.arm === 'B') { state.hyp.pickB = hit.position; state.hyp.calib = null }
+    else if (state.hyp.arm === 'centre') state.hyp.draft.centreRel = hit.position
+    state.hyp.arm = null
+    state.hyp.message = ''
+    render()
+  })
+
   const modeBar = h('div', { class: 'resc-modebar' }, [
     h('span', { class: 'resc-brand', text: 'SUB-SURFACE · Rescue Mode' }),
     h('span', { class: 'small muted', text: 'Technical tools: top-right “Advanced Mode”' }),
@@ -176,6 +220,9 @@ export function mountRescueMode(root) {
     state.loadError = null
     state.routeError = null
     state.computedKg = null
+    state.hypothesisRun = false
+    state.hypProblems = []
+    state.hyp = { pickA: null, pickB: null, measured: '', calib: null, blocks: [], arm: null, loadBlockId: null, draft: blankDraft(), message: '' }
     if (state.depthUrl) URL.revokeObjectURL(state.depthUrl)
     state.depthUrl = null
     if (viewer) {
@@ -291,6 +338,7 @@ export function mountRescueMode(root) {
     render()
     const depthRes = await runDepth(file)
     state.depth = depthRes.depth
+    state.sha256 = depthRes.image?.sha256 ?? null
     setProgress('depth', 'Depth estimation', 'done', `${depthRes.depth.input_size?.join(' × ') ?? ''} · relative inverse depth, not metres`)
     if (state.depth.preview_png_base64) state.depthUrl = `data:image/png;base64,${state.depth.preview_png_base64}`
 
@@ -419,6 +467,7 @@ export function mountRescueMode(root) {
 
   async function showDashboard() {
     state.error = null
+    if (state.source === 'PHOTO') return runHypothesis()
     const load = validateRescueLoad(state.proposedKg)
     if (!load.ok) {
       state.error = load.message
@@ -664,20 +713,330 @@ export function mountRescueMode(root) {
     }
   }
 
+  // ---------- Phase 2: operator-assisted metric hypothesis (photo sites only) ----------
+  // Every value here is typed or picked by the operator. Nothing is defaulted. The result is labelled
+  // OPERATOR-ESTIMATED HYPOTHESIS and is never presented as the photographed structure.
+  const fmt3 = (p) => (p ? `(${p.map((v) => v.toFixed(3)).join(', ')})` : 'not picked')
+
+  function applyCalibration() {
+    const c = calibrateScale({ pointA: state.hyp.pickA, pointB: state.hyp.pickB, measuredM: state.hyp.measured })
+    state.hyp.calib = c.ok ? c : null
+    state.hyp.message = c.ok ? '' : c.message
+    render()
+    drawHypothesisOverlay()
+  }
+
+  function addBlock() {
+    const d = state.hyp.draft
+    const id = d.id.trim()
+    const dims = d.dims.map((v) => Number(v))
+    const problems = []
+    if (!id) problems.push('Give the block an ID (for example SLAB-1).')
+    if (state.hyp.blocks.some((b) => b.id === id)) problems.push('That ID is already used.')
+    if (!d.centreRel) problems.push('Pick the block centre on the 3D view first.')
+    if (!state.hyp.calib) problems.push('Calibrate the scale before placing blocks, so dimensions are in metres.')
+    if (dims.some((v) => !(v > 0))) problems.push('Enter length, width and height in metres (each greater than 0).')
+    if (problems.length) {
+      state.hyp.message = problems.join(' ')
+      return render()
+    }
+    const supports = d.support.trim() ? [d.support.trim()] : []
+    state.hyp.blocks.push({
+      id,
+      type: d.type,
+      centreRel: d.centreRel,
+      dimensionsM: dims,
+      material: d.material.trim() || null,
+      mass_kg: numOrNull(d.mass),
+      density_kg_m3: numOrNull(d.density),
+      friction: numOrNull(d.friction),
+      support_conditions: supports,
+      fixed: d.fixed,
+      supportedBy: d.supportedBy || null,
+      compressive_limit_N: numOrNull(d.limit),
+    })
+    if (!state.hyp.loadBlockId && !d.fixed) state.hyp.loadBlockId = id
+    state.hyp.draft = blankDraft()
+    state.hyp.message = ''
+    render()
+    drawHypothesisOverlay()
+  }
+
+  function removeBlock(id) {
+    state.hyp.blocks = state.hyp.blocks.filter((b) => b.id !== id)
+    if (state.hyp.loadBlockId === id) state.hyp.loadBlockId = state.hyp.blocks[0]?.id ?? null
+    render()
+    drawHypothesisOverlay()
+  }
+
+  function drawHypothesisOverlay() {
+    if (!viewer || !riskGroup || state.source !== 'PHOTO') return
+    clearRiskGroup()
+    const mpu = state.hyp.calib?.metresPerUnit ?? 1
+    for (const b of state.hyp.blocks) {
+      const colour = blockProblems(b).length ? 0x94a3b8 : 0x22c55e
+      const size = b.dimensionsM.map((v) => v / mpu)
+      const geo = new THREE.BoxGeometry(...size)
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.2, depthWrite: false }))
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: colour })))
+      mesh.position.set(...b.centreRel)
+      riskGroup.add(mesh)
+    }
+    for (const [p, colour] of [[state.hyp.pickA, 0xf59e0b], [state.hyp.pickB, 0xf59e0b], [state.hyp.draft.centreRel, 0x22d3ee]]) {
+      if (!p) continue
+      // Marker radius is a fixed fraction of the cloud extent, so it stays visible at any scale.
+      const marker = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 12), new THREE.MeshBasicMaterial({ color: colour }))
+      marker.position.set(...p)
+      riskGroup.add(marker)
+    }
+  }
+
+  function renderCalibrate() {
+    const hyp = state.hyp
+    const calib = hyp.calib
+    const numField = (label, key, attrs = {}) => h('label', { class: 'resc-field' }, [
+      h('span', { text: label }),
+      h('input', { type: 'number', step: 'any', inputmode: 'decimal', value: hyp.draft[key], ...attrs,
+        oninput: (e) => { hyp.draft[key] = e.target.value } }),
+    ])
+    const textField = (label, key, attrs = {}) => h('label', { class: 'resc-field' }, [
+      h('span', { text: label }),
+      h('input', { type: 'text', value: hyp.draft[key], ...attrs, oninput: (e) => { hyp.draft[key] = e.target.value } }),
+    ])
+    const pickBtn = (label, arm, done) => h('button', {
+      type: 'button', class: 'resc-btn resc-btn-secondary',
+      onclick: () => {
+        hyp.arm = arm
+        hyp.message = 'Click the 3D view on the reconstructed surface.'
+        // The 3D view can scroll off-screen while the long form is open; bring it into view to pick.
+        viewportWrap.scrollIntoView({ block: 'center' })
+        render()
+      },
+      text: `${done ? '✓ ' : ''}${label}${hyp.arm === arm ? ' (click the 3D view…)' : ''}`,
+    })
+    const ready = hypothesisReadiness({ scale: calib, blocks: hyp.blocks })
+    const blockRows = hyp.blocks.map((b) => {
+      const p = blockProblems(b)
+      return h('li', { class: p.length ? 'resc-block-incomplete' : 'resc-block-ready' }, [
+        h('span', { text: `${b.id} (${b.type}) · ${b.dimensionsM.join(' × ')} m · ` }),
+        h('span', { class: 'small', text: p.length ? `missing: ${p.join(', ')}` : 'complete (operator-declared)' }),
+        h('button', { type: 'button', class: 'resc-btn resc-btn-ghost', onclick: () => removeBlock(b.id), text: 'Remove' }),
+      ])
+    })
+    const movable = hyp.blocks.filter((b) => !b.fixed)
+    if (!movable.some((b) => b.id === hyp.loadBlockId)) hyp.loadBlockId = movable[0]?.id ?? null
+    const loadSel = h('select', { id: 'resc-load-block', 'aria-label': 'Block the rescuer stands on', onchange: (e) => { hyp.loadBlockId = e.target.value } },
+      movable.map((b) => h('option', { value: b.id, text: b.id, selected: b.id === hyp.loadBlockId })))
+    return h('section', { class: 'resc-card resc-step-panel' }, [
+      h('h2', { text: 'Calibrate scale and annotate structure' }),
+      h('p', { class: 'resc-lead', text: 'This makes an OPERATOR-ESTIMATED hypothesis from one photograph. Enter only measurements you actually took. The result is not a verified measurement of the photographed structure.' }),
+      h('h3', { text: '1 · Metric scale' }),
+      h('p', { class: 'small', text: 'Pick two points on the reconstruction whose real distance you measured, then enter that distance in metres.' }),
+      h('div', { class: 'resc-row' }, [
+        pickBtn('Point A', 'A', Boolean(hyp.pickA)),
+        pickBtn('Point B', 'B', Boolean(hyp.pickB)),
+      ]),
+      h('p', { class: 'small muted', text: `A ${fmt3(hyp.pickA)} · B ${fmt3(hyp.pickB)} (relative units)` }),
+      h('label', { class: 'resc-field' }, [
+        h('span', { text: 'Measured real distance A–B (metres)' }),
+        h('input', { type: 'number', step: 'any', inputmode: 'decimal', id: 'resc-measured', value: hyp.measured, oninput: (e) => { hyp.measured = e.target.value } }),
+      ]),
+      h('button', { type: 'button', class: 'resc-btn resc-btn-primary', onclick: applyCalibration, text: 'Apply operator-estimated scale' }),
+      calib
+        ? h('p', { class: 'resc-msg small', text: `Scale set: ${calib.metresPerUnit.toFixed(3)} m per relative unit. OPERATOR-ESTIMATED from one measured distance; not a verified measured scene.` })
+        : null,
+      h('h3', { text: '2 · Structural blocks' }),
+      h('p', { class: 'small', text: 'Pick the centre on the 3D view, then enter size and properties. Blank fields stay unknown and block the assessment; nothing is assumed.' }),
+      h('div', { class: 'resc-grid2' }, [
+        h('label', { class: 'resc-field' }, [h('span', { text: 'Block ID' }), h('input', { type: 'text', value: hyp.draft.id, oninput: (e) => { hyp.draft.id = e.target.value } })]),
+        h('label', { class: 'resc-field' }, [h('span', { text: 'Type' }), h('select', { onchange: (e) => { hyp.draft.type = e.target.value } },
+          BLOCK_TYPES.map((t) => h('option', { value: t, text: t, selected: t === hyp.draft.type })))]),
+      ]),
+      h('div', { class: 'resc-row' }, [
+        h('label', { class: 'resc-field' }, [h('span', { text: 'Length (m)' }), h('input', { type: 'number', step: 'any', value: hyp.draft.dims[0], oninput: (e) => { hyp.draft.dims[0] = e.target.value } })]),
+        h('label', { class: 'resc-field' }, [h('span', { text: 'Width (m)' }), h('input', { type: 'number', step: 'any', value: hyp.draft.dims[1], oninput: (e) => { hyp.draft.dims[1] = e.target.value } })]),
+        h('label', { class: 'resc-field' }, [h('span', { text: 'Height (m)' }), h('input', { type: 'number', step: 'any', value: hyp.draft.dims[2], oninput: (e) => { hyp.draft.dims[2] = e.target.value } })]),
+      ]),
+      h('div', { class: 'resc-row' }, [
+        pickBtn('Pick centre on 3D view', 'centre', Boolean(hyp.draft.centreRel)),
+      ]),
+      h('div', { class: 'resc-grid2' }, [
+        numField('Mass (kg), if known', 'mass'),
+        numField('Density (kg/m³), if known', 'density'),
+        numField('Friction coefficient, if known', 'friction', { min: '0', max: '2', step: '0.05' }),
+        numField('Compressive limit on its bearing contact (N), if declared', 'limit', { min: '0' }),
+        textField('Material (as declared)', 'material'),
+        textField('Support condition (as declared)', 'support'),
+      ]),
+      h('label', { class: 'resc-field' }, [h('span', { text: 'Bears on' }), h('select', { onchange: (e) => { hyp.draft.supportedBy = e.target.value } },
+        [h('option', { value: 'ground', text: 'ground', selected: hyp.draft.supportedBy === 'ground' }),
+          ...hyp.blocks.map((b) => h('option', { value: b.id, text: b.id, selected: hyp.draft.supportedBy === b.id }))])]),
+      h('label', { class: 'resc-check' }, [h('input', { type: 'checkbox', checked: hyp.draft.fixed, onchange: (e) => { hyp.draft.fixed = e.target.checked } }), ' Fixed (support that does not move)']),
+      h('button', { type: 'button', class: 'resc-btn resc-btn-secondary', onclick: addBlock, text: 'Add block' }),
+      hyp.blocks.length ? h('ul', { class: 'resc-block-list' }, blockRows) : h('p', { class: 'small muted', text: 'No blocks added yet.' }),
+      h('label', { class: 'resc-field' }, [h('span', { text: 'Block the rescuer stands on' }), loadSel]),
+      h('h3', { text: '3 · Rescue load' }),
+      h('label', { class: 'resc-field', for: 'resc-load' }, [h('span', { text: 'Proposed rescue load (kg)' }),
+        h('input', { type: 'number', min: '1', step: '5', id: 'resc-load', value: String(state.proposedKg), oninput: (e) => { state.proposedKg = e.target.value } })]),
+      h('label', { class: 'resc-field', for: 'resc-extra' }, [h('span', { text: 'Extra mass on return (kg, 0 if none)' }),
+        h('input', { type: 'number', min: '0', step: '5', id: 'resc-extra', value: String(state.returnExtraKg), oninput: (e) => { state.returnExtraKg = e.target.value } })]),
+      hyp.message ? h('p', { class: 'resc-error', role: 'alert', text: hyp.message }) : null,
+      !ready.ready && (hyp.blocks.length || calib)
+        ? h('div', { class: 'resc-known' }, [h('h3', { text: 'Not computable yet: missing inputs' }), h('ul', {}, ready.problems.map((m) => h('li', { text: m })))])
+        : null,
+      state.error ? h('p', { class: 'resc-error', role: 'alert', text: state.error }) : null,
+      h('div', { class: 'resc-actions' }, [
+        h('button', { type: 'button', class: 'resc-btn resc-btn-secondary', onclick: () => goStep(1), text: '← Back' }),
+        h('button', { type: 'button', class: 'resc-btn resc-btn-primary', onclick: () => runHypothesis(), text: 'Run structural assessment (hypothesis) →' }),
+      ]),
+    ])
+  }
+
+  async function runHypothesis() {
+    const hyp = state.hyp
+    state.error = null
+    const kg = validateRescueLoad(state.proposedKg)
+    if (!kg.ok) {
+      state.error = kg.message
+      return render()
+    }
+    state.proposedKg = kg.kg
+    state.returnExtraKg = Number(state.returnExtraKg || 0)
+    state.dashboardVisited = true
+    state.hypothesisRun = true
+    state.step = 3
+    const ready = hypothesisReadiness({ scale: hyp.calib, blocks: hyp.blocks })
+    state.hypProblems = [...ready.problems]
+    const block = hyp.blocks.find((b) => b.id === hyp.loadBlockId)
+    if (ready.ready && (!block || block.fixed)) state.hypProblems.push('Choose a movable block (not a Fixed support) for the rescuer to stand on.')
+    if (state.hypProblems.length) {
+      state.load = null
+      state.loadError = null
+      state.computedKg = null
+      return render()
+    }
+    const mpu = hyp.calib.metresPerUnit
+    const scene = buildHypothesisScene({ blocks: hyp.blocks, metresPerUnit: mpu, sourceSha256: state.sha256, sceneId: 'OPERATOR-HYPOTHESIS' })
+    const site = { loadTarget: loadTargetFor(block, mpu), contactLimits: contactLimitsFrom(hyp.blocks) }
+    const req = buildLoadRequest({ scene, proposedKg: kg.kg, returnExtraKg: state.returnExtraKg, site })
+    const token = ++state.token
+    state.dashboardBusy = true
+    render()
+    try {
+      const res = await computeLoadAssessment(req)
+      if (token !== state.token) return
+      state.load = res
+      state.loadError = null
+    } catch (err) {
+      if (token !== state.token) return
+      state.load = null
+      state.loadError = errText(err)
+    }
+    state.computedKg = kg.kg
+    state.dashboardBusy = false
+    render()
+    drawHypothesisOverlay()
+  }
+
+  function renderHypothesisDashboard() {
+    const kg = validateRescueLoad(state.proposedKg)
+    const currentKg = kg.ok ? kg.kg : null
+    const capacity = currentKg === null
+      ? { state: NOT_COMPUTABLE, reason: kg.message, additional_kg: null }
+      : capacityForSource({ source: 'HYPOTHESIS', response: state.load, proposedKg: currentKg })
+    const blocksAsObjects = state.hyp.blocks.map((b) => ({ id: b.id }))
+    const risk = classifyBlocks({ objects: blocksAsObjects, response: state.load, capacity })
+    const counts = { RED: 0, GREEN: 0, GRAY: 0 }
+    for (const r of risk.values()) counts[r.state] = (counts[r.state] ?? 0) + 1
+    const entryRes = state.load?.entry
+    const retRes = state.load?.return
+    const lam = (res) => (res?.status === 'OK' && Number.isFinite(res.multiplier) ? `λ = ${res.multiplier.toFixed(2)}` : `${NOT_COMPUTABLE}${res?.reason ? ` · ${res.reason}` : ''}`)
+    return h('div', { class: 'resc-dashboard' }, [
+      h('div', { class: 'resc-banner' }, [
+        h('span', { class: 'resc-prov resc-prov-warn', text: 'OPERATOR-ESTIMATED HYPOTHESIS' }),
+        h('span', { class: 'resc-prov', text: 'NOT THE PHOTOGRAPHED STRUCTURE' }),
+      ]),
+      state.hypProblems.length
+        ? h('div', { class: 'resc-card resc-missing' }, [h('h3', { text: 'NOT COMPUTABLE: missing inputs' }), h('ul', {}, state.hypProblems.map((m) => h('li', { text: m })))])
+        : null,
+      state.loadError ? h('p', { class: 'resc-error small', role: 'alert', text: `Assessment refused: ${state.loadError}` }) : null,
+      state.dashboardBusy ? h('p', { class: 'resc-msg', role: 'status', text: 'Running the rigid-block engine…' }) : null,
+      h('div', { class: 'resc-kpis' }, [
+        h('div', { class: 'resc-card resc-kpi' }, [
+          h('h3', { text: 'Modelled additional load capacity' }),
+          h('p', { class: 'resc-kpi-value', text: capacity.state === 'COMPUTED' ? `${fmtKg(capacity.additional_kg)} kg` : NOT_COMPUTABLE }),
+          h('p', { class: 'small', text: capacity.state === 'COMPUTED'
+            ? `Beyond the proposed ${fmtKg(currentKg)} kg, rigid-block model with the operator's declared contact limits. Hypothesis only.`
+            : (capacity.reason || 'No result yet.') }),
+        ]),
+        h('div', { class: 'resc-card resc-kpi' }, [
+          h('h3', { text: 'Proposed rescue load' }),
+          h('p', { class: 'resc-kpi-value', text: currentKg === null ? '—' : `${fmtKg(currentKg)} kg` }),
+          h('button', { type: 'button', class: 'resc-btn resc-btn-secondary', onclick: () => goStep(2), text: 'Change inputs' }),
+        ]),
+      ]),
+      h('div', { class: 'resc-grid' }, [
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'Entry & return (rigid-block)' }),
+          h('ul', { class: 'resc-list' }, [
+            h('li', { text: `Entry: ${lam(entryRes)}` }),
+            h('li', { text: `Return: ${lam(retRes)}` }),
+          ]),
+        ]),
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'Critical blocks (modelled)' }),
+          state.hyp.blocks.length
+            ? h('ul', { class: 'resc-legend' }, [
+              h('li', { class: 'resc-red', text: `Critical: ${counts.RED}` }),
+              h('li', { class: 'resc-green', text: `Lower modelled risk: ${counts.GREEN}` }),
+              h('li', { class: 'resc-gray', text: `Not assessed: ${counts.GRAY}` }),
+            ])
+            : h('p', { class: 'small', text: 'No blocks.' }),
+        ]),
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'What this result is — and is not' }),
+          h('p', { class: 'small', text: 'Is: a rigid-block equilibrium (SciPy LP) of operator-placed blocks with declared masses, friction and contact limits.' }),
+          h('p', { class: 'small', text: 'Is not: reinforced-concrete bending, shear or punching capacity. NOT COMPUTABLE here. No bearing capacity of real material is implied.' }),
+        ]),
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'Uncertainty' }),
+          h('ul', { class: 'resc-list' }, [
+            h('li', { text: 'Scale comes from one measured distance the operator entered.' }),
+            h('li', { text: 'One photograph: hidden and unobserved faces are UNKNOWN, not free space.' }),
+            h('li', { text: 'Masses, friction, limits and supports are operator declarations, not measurements.' }),
+          ]),
+        ]),
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'Candidate rescue route' }),
+          h('p', { class: 'resc-tag resc-tag-muted', text: NOT_ASSESSED }),
+          h('p', { class: 'small', text: 'Not connected for operator hypotheses in this build. A route needs an operator-declared free corridor; unknown space is never treated as free.' }),
+        ]),
+        h('div', { class: 'resc-card' }, [
+          h('h3', { text: 'Removal, shoring, acoustic, CNN' }),
+          h('p', { class: 'small', text: 'Not yet exposed in Rescue Mode for hypotheses. Available in Advanced Mode.' }),
+        ]),
+      ]),
+      h('div', { class: 'resc-actions' }, [
+        h('button', { type: 'button', class: 'resc-btn resc-btn-secondary', onclick: () => goStep(2), text: '← Change inputs' }),
+        h('button', { type: 'button', class: 'resc-btn resc-btn-secondary', onclick: () => goStep(0), text: 'Start a new site' }),
+      ]),
+    ])
+  }
+
   // ---------- render ----------
   function render() {
     renderStepper()
     let panel
     if (state.step === 0) panel = renderUpload()
     else if (state.step === 1) panel = renderAnalyze()
-    else if (state.step === 2) panel = renderInputs()
-    else panel = renderDashboard()
+    else if (state.step === 2) panel = state.source === 'PHOTO' ? renderCalibrate() : renderInputs()
+    else panel = state.source === 'PHOTO' && state.hypothesisRun ? renderHypothesisDashboard() : renderDashboard()
 
     const showViewport = state.step >= 1 && Boolean(state.source)
     const caption = viewportWrap.querySelector('#resc-viewport-caption')
     if (caption) {
       caption.textContent = state.source === 'PHOTO'
-        ? 'AI-estimated surface, relative units. Not metric. Unobserved space is UNKNOWN, not free.'
+        ? (state.hypothesisRun ? 'Operator-estimated hypothesis on the AI-estimated surface. Unobserved space is UNKNOWN, not free.' : 'AI-estimated surface, relative units. Not metric. Unobserved space is UNKNOWN, not free.')
         : 'Synthetic benchmark geometry. On the dashboard, coloured outlines show modelled risk.'
     }
     layout.className = showViewport ? 'resc-layout resc-layout-split' : 'resc-layout resc-layout-single'
