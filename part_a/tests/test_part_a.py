@@ -93,6 +93,21 @@ class TDOATests(unittest.TestCase):
         self.assertIn("subset stability", reason)
         self.assertFalse(rules["R3_subset_stable"])
 
+    def test_r4_accepts_clean_impulse_and_rejects_generator_tone(self):
+        # Regression: spectral flatness rejected clean, high-SNR taps as "harmonic".
+        fs, n = 48000, 4096
+        t = np.arange(n) / fs
+        good = {"residual_rms_s": 1e-5, "solver_disagreement_m": 0.1}
+        tdoas = [{"p": 0, "q": 1, "tau_s": 1e-4, "peak": 0.9}, {"p": 1, "q": 2, "tau_s": 2e-4, "peak": 0.9},
+                 {"p": 0, "q": 2, "tau_s": 3e-4, "peak": 0.9}]
+        pulse = np.array([np.exp(-0.5 * ((t - 0.01 - d) / 0.00025) ** 2) for d in (0, 1e-4, 3e-4)])
+        _, _, rules = evaluate(pulse, fs, good, tdoas=tdoas, subset_spreads=[0.1])
+        self.assertTrue(rules["R4_not_harmonic"])
+        tone = np.array([np.sin(2 * np.pi * 1400 * t + ph) for ph in (0.0, 0.7, 1.9)])
+        decision, _, rules = evaluate(tone, fs, good, tdoas=tdoas, subset_spreads=[0.1])
+        self.assertFalse(rules["R4_not_harmonic"])
+        self.assertEqual(decision, "DECOY_REJECTED")
+
 
 if __name__ == "__main__":
     unittest.main()

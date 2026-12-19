@@ -32,11 +32,15 @@ def evaluate(channels: np.ndarray, fs: float, estimate: dict,
     freqs = np.fft.rfftfreq(channels.shape[-1], d=1 / fs)
     band = (freqs >= 100) & (freqs <= min(4000, fs / 2))
     band_power = np.square(spectrum[band]) + 1e-12
+    # R4 "not harmonic": reject when a few narrow peaks carry most of the in-band energy (generator,
+    # pump or motor tones). Spectral flatness was used before, but it also rejected clean impulsive
+    # taps, whose smooth low-pass spectrum is not flat; it measured noise-likeness, not tonality.
     if band_power.size:
-        flatness = float(np.exp(np.mean(np.log(band_power))) / np.mean(band_power))
+        k = max(3, int(0.01 * band_power.size))
+        tonal_share = float(np.sort(band_power)[-k:].sum() / band_power.sum())
     else:
-        flatness = 0.0
-    r4 = flatness > 0.05
+        tonal_share = 1.0
+    r4 = tonal_share < 0.5  # ASSUMPTION: provisional threshold, not calibrated on field recordings
     solver_disagreement = estimate.get("solver_disagreement_m")
     r5 = solver_disagreement is not None and float(solver_disagreement) <= 1.0
 
