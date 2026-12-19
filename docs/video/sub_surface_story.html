@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>SUB-SURFACE: concept animation</title>
+<style>
+  html, body { margin: 0; background: #05080f; color: #e2e8f0; font-family: "Segoe UI", Arial, sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; padding: 12px; gap: 8px; }
+  canvas { width: min(100vw - 24px, 1280px); aspect-ratio: 16 / 9; background: #0b1220; border-radius: 6px; }
+  #bar { display: flex; gap: 10px; align-items: center; width: min(100vw - 24px, 1280px); }
+  #bar input { flex: 1; } button { background: #0e7490; color: #fff; border: 0; padding: 6px 14px; border-radius: 4px; cursor: pointer; }
+  body.export #bar { display: none; } body.export #wrap { padding: 0; } body.export canvas { width: 1280px; border-radius: 0; }
+</style></head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div id="bar"><button id="play">Pause</button><input id="seek" type="range" min="0" max="140" step="0.05" value="0"><span id="clock">0:00</span></div>
+</div>
+<script>
+'use strict'
+const W = 1280, H = 720, GROUND = 620, DURATION = 140
+// world → screen: scale up a little and lift the scene so captions never cover the ground line
+const VIEW = { s: 1.08, tx: 640 - 720 * 1.08, ty: 575 - 620 * 1.08 }
+const cv = document.getElementById('c'), g = cv.getContext('2d')
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x))
+const lerp = (a, b, k) => a + (b - a) * k
+const ease = (k) => (k = clamp(k), k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+const prog = (t, a, b) => clamp((t - a) / (b - a))
+const fadeIO = (t, a, b, f = 0.6) => Math.min(prog(t, a, a + f), 1 - prog(t, b - f, b))
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296 } }
+const DEG = Math.PI / 180
+
+// ---------- blocks: intact pose and debris pose ----------
+// slab pieces 118 x 14; column segments 16 x 106. Angles in degrees (canvas: positive = clockwise).
+const blocks = []
+const COLX = [388, 648, 908]
+for (let c = 0; c < 3; c++) for (let k = 0; k < 4; k++)
+  blocks.push({ id: `col${c}_${k}`, kind: 'col', w: 16, h: 106, a: { x: COLX[c], y: 620 - 120 * k - 53, r: 0 } })
+for (let f = 1; f <= 4; f++) for (let b = 0; b < 2; b++) for (let p = 0; p < 2; p++)
+  blocks.push({ id: `slab${f}_${b}_${p}`, kind: 'slab', w: 118, h: 14, a: { x: 396 + 260 * b + 59 + 118 * p, y: 620 - 120 * f + 7, r: 0 } })
+const B = Object.fromEntries(blocks.map((b) => [b.id, b]))
+
+// hand-placed debris: standing left column, leaning cracked slab (pieces A and B), fallen upper columns
+const S0 = [398, 396], TH = 54.3 * DEG, DIR = [Math.cos(TH), Math.sin(TH)], NRM = [Math.sin(TH), -Math.cos(TH)]
+const along = (d) => [S0[0] + DIR[0] * d, S0[1] + DIR[1] * d]
+B.col0_0.d = { x: 388, y: 567, r: 0 }
+B.col0_1.d = { x: 388, y: 447, r: 0 }
+B.col0_2.d = { x: 318, y: 611, r: 90 }
+B.col0_3.d = { x: 300, y: 595, r: 96 }
+const pA = along(59), pB = along(213), GAP = along(136)
+B.slab1_0_0.d = { x: pA[0], y: pA[1], r: 54.3 }
+B.slab1_0_1.d = { x: pB[0], y: pB[1], r: 54.3 }
+// everything else falls into a pile on the right (simple height-map stacking)
+{
+  const r = rng(11), hmap = new Float32Array(140)
+  const rest = blocks.filter((b) => !b.d)
+  rest.forEach((b, i) => {
+    const x = 660 + ((i * 97) % 300) + r() * 20
+    const rot = b.kind === 'slab' ? (r() - 0.5) * 30 : 90 + (r() - 0.5) * 50
+    const c = Math.abs(Math.cos(rot * DEG)), s = Math.abs(Math.sin(rot * DEG))
+    const bw = b.w * c + b.h * s, bh = b.w * s + b.h * c
+    const i0 = Math.max(0, Math.floor((x - bw / 2) / 10)), i1 = Math.min(139, Math.ceil((x + bw / 2) / 10))
+    let top = 0; for (let j = i0; j <= i1; j++) top = Math.max(top, hmap[j])
+    const y = GROUND - 2 - top * 0.72 - bh / 2
+    for (let j = i0; j <= i1; j++) hmap[j] = top * 0.72 + bh
+    b.d = { x, y, r: rot }
+  })
+}
+blocks.forEach((b, i) => { b.delay = (b.id.startsWith('col0_0') || b.id.startsWith('col0_1')) ? 0 : 0.15 * ((i * 7) % 13) / 13 + (b.a.y < 300 ? 0 : 0.35) })
+
+const T = { shake: [17, 20.5], fall: [19.5, 24.5] }
+function pose(b, t) {
+  if (t < T.fall[0]) return b.a
+  const k = ease(prog(t, T.fall[0] + b.delay * 3, T.fall[1] - (0.6 - b.delay) * 2))
+  return { x: lerp(b.a.x, b.d.x, k), y: lerp(b.a.y, b.d.y, k * k), r: lerp(b.a.r, b.d.r, k) }
+}
+function shake(t) { const k = fadeIO(t, T.shake[0], T.shake[1] + 2, 0.5); return [Math.sin(t * 57) * 6 * k, Math.cos(t * 43) * 3 * k] }
+
+// ---------- sensors attached to blocks ----------
+const sensorDefs = [
+  ['col0_0', 0, -25], ['col0_1', 0, 10], ['slab1_0_0', -10, 0], ['slab1_0_1', 15, 0], ['col0_2', 0, 30], ['col0_3', 0, -20],
+  ['col1_0', 0, 0], ['col1_1', 0, 0], ['col1_2', 0, 20], ['col1_3', 0, -20], ['col2_0', 0, 0], ['col2_1', 0, 10], ['col2_2', 0, -10], ['col2_3', 0, 0],
+  ['slab1_1_0', 0, 0], ['slab1_1_1', 20, 0], ['slab2_0_0', -30, 0], ['slab2_0_1', 30, 0], ['slab2_1_0', 0, 0], ['slab2_1_1', -20, 0],
+  ['slab3_0_0', 20, 0], ['slab3_0_1', 0, 0], ['slab3_1_0', -25, 0], ['slab3_1_1', 25, 0], ['slab4_0_0', 0, 0], ['slab4_0_1', 20, 0],
+  ['slab4_1_0', -20, 0], ['slab4_1_1', 30, 0],
+]
+function at(p, lx, ly) { const c = Math.cos(p.r * DEG), s = Math.sin(p.r * DEG); return [p.x + lx * c - ly * s, p.y + lx * s + ly * c] }
+const sensors = sensorDefs.map(([bid, lx, ly], i) => ({ i, b: B[bid], lx, ly }))
+sensors.forEach((s) => { s.intact = at(s.b.a, s.lx, s.ly); s.deb = at(s.b.d, s.lx, s.ly) })
+const sensorPos = (s, t) => { const p = pose(s.b, t), sh = shake(t), q = at(p, s.lx, s.ly); return [q[0] + sh[0], q[1] + sh[1]] }
+
+const VICTIM = [455, 604], BASE = [1150, 596], R_LINK = 150, R_BASE = 240
+// choose dead sensors (half) so the four nearest-to-victim survive and the mesh still reaches the base
+const byDist = [...sensors].sort((a, b) => dist(a.deb, VICTIM) - dist(b.deb, VICTIM))
+const CLUSTER = byDist.slice(0, 4).map((s) => s.i)
+let parent, hop, order, alive
+for (let seed = 1; seed < 500; seed++) {
+  const r = rng(seed * 31)
+  const pool = sensors.filter((s) => !CLUSTER.includes(s.i)).map((s) => s.i).sort(() => r() - 0.5)
+  const dead = new Set(pool.slice(0, Math.floor(sensors.length / 2)))
+  alive = sensors.map((s) => !dead.has(s.i))
+  // BFS from the base over live sensors
+  parent = new Array(sensors.length).fill(-2); hop = new Array(sensors.length).fill(-1); order = []
+  const q = []
+  sensors.forEach((s) => { if (alive[s.i] && dist(s.deb, BASE) <= R_BASE) { parent[s.i] = -1; hop[s.i] = 1; q.push(s.i) } })
+  while (q.length) {
+    const u = q.shift(); order.push(u)
+    for (const v of sensors) if (alive[v.i] && hop[v.i] < 0 && dist(v.deb, sensors[u].deb) <= R_LINK) { hop[v.i] = hop[u] + 1; parent[v.i] = u; q.push(v.i) }
+  }
+  const allReached = sensors.every((s) => !alive[s.i] || hop[s.i] > 0)
+  if (allReached && CLUSTER.every((c) => hop[c] > 0) && Math.max(...hop) >= 4) { window.__seed = seed; break }
+}
+sensors.forEach((s, k) => { s.deathT = alive[s.i] ? null : 27 + (k * 0.37) % 4 })
+const links = []
+for (const a of sensors) for (const b of sensors) if (a.i < b.i && dist(a.intact, b.intact) <= R_LINK * 0.9) links.push([a.i, b.i])
+const meshLinks = []
+for (const a of sensors) for (const b of sensors) if (a.i < b.i && alive[a.i] && alive[b.i] && dist(a.deb, b.deb) <= R_LINK) meshLinks.push([a.i, b.i])
+const baseLinks = sensors.filter((s) => alive[s.i] && hop[s.i] === 1).map((s) => s.i)
+
+// wave arrival (visual speed px/s; labels use 1 px = 2 cm and an assumed 1,500 m/s)
+const WAVE_T0 = 35, WAVE_V = 110, DETECT_R = 340
+const arrival = (s) => WAVE_T0 + dist(s.deb, VICTIM) / WAVE_V
+const detecting = sensors.filter((s) => alive[s.i] && dist(s.deb, VICTIM) <= DETECT_R).sort((a, b) => arrival(a) - arrival(b))
+const chainOf = (i) => { const c = [i]; while (parent[c[c.length - 1]] >= 0) c.push(parent[c[c.length - 1]]); return c }
+
+// ---------- TDOA curves (marching squares, precomputed) ----------
+const PAIRS = [[0, 1], [0, 2], [0, 3], [1, 3]].map(([a, b]) => [CLUSTER[a], CLUSTER[b]])
+const curves = PAIRS.map(([a, b]) => {
+  const sa = sensors[a].deb, sb = sensors[b].deb, delta = dist(VICTIM, sa) - dist(VICTIM, sb)
+  const f = (x, y) => Math.hypot(x - sa[0], y - sa[1]) - Math.hypot(x - sb[0], y - sb[1]) - delta
+  const segs = [], st = 5, X0 = 240, X1 = 860, Y0 = 300, Y1 = 640
+  for (let x = X0; x < X1; x += st) for (let y = Y0; y < Y1; y += st) {
+    const v = [f(x, y), f(x + st, y), f(x + st, y + st), f(x, y + st)], P = [[x, y], [x + st, y], [x + st, y + st], [x, y + st]]
+    const pts = []
+    for (let e = 0; e < 4; e++) { const v0 = v[e], v1 = v[(e + 1) % 4]; if ((v0 < 0) !== (v1 < 0)) { const k = v0 / (v0 - v1), p0 = P[e], p1 = P[(e + 1) % 4]; pts.push([lerp(p0[0], p1[0], k), lerp(p0[1], p1[1], k)]) } }
+    if (pts.length >= 2) segs.push([pts[0], pts[1]]); if (pts.length === 4) segs.push([pts[2], pts[3]])
+  }
+  return segs
+})
+
+// ---------- Part B: A* on a grid through the void ----------
+function inBlock(px, py, b, infl) {
+  const p = b.d, c = Math.cos(-p.r * DEG), s = Math.sin(-p.r * DEG), dx = px - p.x, dy = py - p.y
+  const lx = dx * c - dy * s, ly = dx * s + dy * c
+  return Math.abs(lx) <= b.w / 2 + infl && Math.abs(ly) <= b.h / 2 + infl
+}
+const CL = 10, GS = 6, GX0 = 300, GX1 = 720, GY0 = 340, GY1 = 616
+const NX = Math.floor((GX1 - GX0) / GS), NY = Math.floor((GY1 - GY0) / GS)
+const free = new Uint8Array(NX * NY)
+for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+  const x = GX0 + i * GS + GS / 2, y = GY0 + j * GS + GS / 2
+  free[j * NX + i] = (y < GROUND - CL && !blocks.some((b) => inBlock(x, y, b, CL))) ? 1 : 0
+}
+const cell = (p) => [Math.floor((p[0] - GX0) / GS), Math.floor((p[1] - GY0) / GS)]
+const ROUTE_START = [640, 372], ROUTE_GOAL = [470, 588]
+const astar = (() => {
+  const [si, sj] = cell(ROUTE_START), [gi, gj] = cell(ROUTE_GOAL), N = NX * NY
+  const gS = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N), visited = []
+  const key = (i, j) => j * NX + i, open = [[0, key(si, sj)]]; gS[key(si, sj)] = 0
+  while (open.length) {
+    open.sort((a, b) => a[0] - b[0]); const [, u] = open.shift(); if (closed[u]) continue
+    closed[u] = 1; visited.push(u); if (u === key(gi, gj)) break
+    const ui = u % NX, uj = Math.floor(u / NX)
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue; const vi = ui + di, vj = uj + dj
+      if (vi < 0 || vj < 0 || vi >= NX || vj >= NY) continue; const v = key(vi, vj)
+      if (!free[v] && v !== key(gi, gj)) continue
+      const ng = gS[u] + Math.hypot(di, dj); if (ng < gS[v]) { gS[v] = ng; from[v] = u; open.push([ng + Math.hypot(gi - vi, gj - vj), v]) }
+    }
+  }
+  const path = []; let u = key(gi, gj); while (u >= 0) { path.push([GX0 + (u % NX) * GS + GS / 2, GY0 + Math.floor(u / NX) * GS + GS / 2]); u = from[u] }
+  path.reverse()
+  // shortcut smoothing with line-of-sight on the free grid
+  const los = (p, q) => { const n = Math.ceil(dist(p, q) / 3); for (let k = 0; k <= n; k++) { const x = lerp(p[0], q[0], k / n), y = lerp(p[1], q[1], k / n), [ci, cj] = cell([x, y]); if (!free[cj * NX + ci]) return false } return true }
+  const sm = [path[0]]; let a = 0
+  while (a < path.length - 1) { let b = path.length - 1; while (b > a + 1 && !los(path[a], path[b])) b--; sm.push(path[b]); a = b }
+  return { visited, path: sm, found: path.length > 1 }
+})()
+const routeLen = astar.path.reduce((s, p, i) => i ? s + dist(p, astar.path[i - 1]) : 0, 0)
+function alongPath(pts, k) { let L = routeLen * k; for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); if (L <= d) return [lerp(pts[i - 1][0], pts[i][0], L / d), lerp(pts[i - 1][1], pts[i][1], L / d), Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0])]; L -= d } const e = pts[pts.length - 1]; return [e[0], e[1], 0] }
+
+// ---------- captions ----------
+const CAPS = [
+  [7, 17, 'This building has small vibration sensors built into its floors and columns. Each sensor can talk to the sensors next to it.'],
+  [17, 25, 'An earthquake hits and the building collapses.'],
+  [25, 33, 'A person is trapped in a void under a leaning slab. About half the sensors are destroyed, but the other half still work.'],
+  [33, 45, 'The survivor taps on the concrete. The closest sensors feel it first, and each one records the exact time it arrived.'],
+  [45, 57, 'The surviving sensors act as a hive mind. A beacon from the rescue base hops sensor to sensor; each sensor remembers the neighbour it heard first: its parent.'],
+  [57, 68, 'Each sensor that felt the tap sends its timing report to its parent, which forwards it, hop by hop around the dead sensors, to the base.'],
+  [68, 77, 'At the base, the parent chains are traced backwards to the sensors that heard the tap first: the target cluster closest to the victim.'],
+  [77, 88, 'Each pair of sensors gives a time difference, and each difference draws a curve. Where the curves cross is the survivor (TDOA).'],
+  [88, 98, 'Five physics checks guard against false alarms. A generator hum is a pure tone, so it is rejected. The tap passes all five checks.'],
+  [98, 106, 'Part B: what is holding this up? Each block is removed in simulation. If others fall, it is a keystone, shown red. Never touch those.'],
+  [106, 111, 'We map the empty spaces and the openings into them. This crack is wide enough for a rescuer.'],
+  [111, 120, 'The route planner searches only open, supported space with room for a rescuer, keeps away from keystones and checks the path for collisions.'],
+  [120, 123, 'A shoring prop is added under the slab, so the void stays open even if the rubble shifts.'],
+  [123, 132, 'The rescue team follows the candidate route and reaches the survivor.'],
+]
+const SCENES = [[7, 33, 'The building and its sensors'], [33, 45, 'Part A · The survivor signals'], [45, 77, 'Part A · Sensor hive mind'], [77, 98, 'Part A · Locating the survivor'], [98, 123, 'Part B · Structure and safe route'], [123, 132, 'Rescue']]
+
+// ---------- drawing ----------
+function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath() }
+function text(s, x, y, { size = 18, color = '#e2e8f0', weight = 400, align = 'left', base = 'alphabetic', alpha = 1 } = {}) {
+  g.save(); g.globalAlpha *= alpha; g.fillStyle = color; g.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`; g.textAlign = align; g.textBaseline = base; g.fillText(s, x, y); g.restore()
+}
+function wrap(s, maxW, size) { g.font = `400 ${size}px "Segoe UI", Arial`; const out = []; let line = ''; for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w } else line = t } out.push(line); return out }
+function badge(s, x, y, bg, fg = '#fff', alpha = 1, size = 15) {
+  g.save(); g.globalAlpha *= alpha; g.font = `600 ${size}px "Segoe UI", Arial`; const w = g.measureText(s).width + 18
+  rr(x, y, w, size + 12, 5); g.fillStyle = bg; g.fill(); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(s, x + 9, y + (size + 12) / 2 + 1); g.restore(); return w
+}
+
+function background(t) {
+  const sky = g.createLinearGradient(0, 0, 0, GROUND)
+  sky.addColorStop(0, '#0b1324'); sky.addColorStop(1, '#16233b'); g.fillStyle = sky; g.fillRect(-300, -300, W + 600, GROUND + 300)
+  g.fillStyle = '#121b2e'; for (const [x, w, h] of [[40, 120, 190], [180, 80, 120], [1000, 110, 230], [1180, 90, 150]]) g.fillRect(x, GROUND - h, w, h)
+  g.fillStyle = '#2a2219'; g.fillRect(-300, GROUND, W + 600, H)
+  g.fillStyle = '#3a2f22'; g.fillRect(-300, GROUND, W + 600, 6)
+  if (t > 98) { g.fillStyle = 'rgba(103,232,249,0.04)'; g.fillRect(-300, -300, W + 600, H + 600) }
+}
+
+function blockColor(b, t) {
+  if (t < 98) return '#8a94a6'
+  const cls = (b.id === 'col0_0' || b.id === 'col0_1') ? 'red' : (b.id.startsWith('slab1_0_')) ? 'amber' : 'green'
+  const tested = testTime(b) ?? 99
+  const k = prog(t, tested, tested + 0.5)
+  const target = cls === 'red' ? [220, 38, 38] : cls === 'amber' ? [217, 119, 6] : [22, 163, 74]
+  const base = [138, 148, 166]
+  return `rgb(${target.map((c, i) => Math.round(lerp(base[i], c, k))).join(',')})`
+}
+const TESTED = ['col0_0', 'col0_1', 'slab1_0_0', 'slab1_0_1']
+function testTime(b) { const i = TESTED.indexOf(b.id); if (i >= 0) return 99 + i * 1.5; return 105 }
+
+function drawBlocks(t) {
+  const sh = shake(t)
+  for (const b of blocks) {
+    const p = pose(b, t)
+    g.save(); g.translate(p.x + sh[0], p.y + sh[1]); g.rotate(p.r * DEG)
+    g.fillStyle = blockColor(b, t); g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h)
+    g.strokeStyle = 'rgba(15,23,42,0.85)'; g.lineWidth = 1.5; g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h)
+    if (t < 17 && b.kind === 'slab') { g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(-b.w / 2, -b.h / 2, b.w, 3) }
+    g.restore()
+  }
+  // ghost of the keystone test: removing the standing column drops the leaning slab into the void
+  for (let i = 0; i < 2; i++) {
+    const t0 = 99 + i * 1.5, k = fadeIO(t, t0, t0 + 1.4, 0.3)
+    if (k <= 0) continue
+    const f = ease(prog(t, t0, t0 + 1.0))
+    g.save(); g.globalAlpha = 0.7 * k; g.setLineDash([6, 4]); g.strokeStyle = '#f87171'; g.lineWidth = 2
+    // ghost: without the column both slab pieces collapse flat onto the void floor (and the survivor)
+    const rest = { slab1_0_0: [440, GROUND - 21, 4], slab1_0_1: [552, GROUND - 7, 2] }
+    for (const id of ['slab1_0_0', 'slab1_0_1']) { const b = B[id], p = b.d, q = rest[id]; g.save(); g.translate(lerp(p.x, q[0], f), lerp(p.y, q[1], f)); g.rotate(lerp(p.r, q[2], f) * DEG); g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore() }
+    g.restore()
+    text('test: remove this column → the slab collapses into the void', 250, 360, { size: 15, color: '#fca5a5', weight: 600, alpha: k })
+  }
+}
+
+function drawVictim(t) {
+  const a = prog(t, 25, 26.5); if (a <= 0) return
+  g.save(); g.globalAlpha = a
+  const [x, y] = VICTIM
+  if (t > 25 && t < 34) { g.fillStyle = `rgba(250,204,21,${0.25 + 0.15 * Math.sin(t * 6)})`; g.beginPath(); g.arc(x, y, 34, 0, 7); g.fill() }
+  g.strokeStyle = '#fde68a'; g.lineWidth = 7; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(x - 26, y + 4); g.lineTo(x + 12, y); g.stroke()
+  g.beginPath(); g.moveTo(x - 26, y + 4); g.lineTo(x - 40, y + 10); g.moveTo(x - 26, y + 4); g.lineTo(x - 38, y + 1); g.stroke()
+  // arm tapping
+  const tap = t > 33 && t < 45 ? Math.max(0, Math.sin((t - 33) * 9)) * 6 : 0
+  g.beginPath(); g.moveTo(x + 4, y); g.lineTo(x + 14, y - 12 - tap); g.stroke()
+  g.fillStyle = '#fde68a'; g.beginPath(); g.arc(x + 22, y - 3, 8, 0, 7); g.fill()
+  g.restore()
+  if (t > 26 && t < 33) text('trapped survivor', x - 60, y - 40, { size: 15, color: '#fde68a', alpha: fadeIO(t, 26, 33) })
+}
+
+function drawSensorsAndMesh(t) {
+  const fadeOut = 1 - prog(t, 97, 99)
+  if (t < 7 || fadeOut <= 0) return
+  const a0 = prog(t, 8, 9.5) * fadeOut
+  g.save(); g.globalAlpha = a0
+  // faint neighbour links: intact first, then live mesh after the collapse
+  if (t < 20) {
+    g.strokeStyle = 'rgba(103,232,249,0.22)'; g.lineWidth = 1
+    for (const [a, b] of links) { const p = sensorPos(sensors[a], t), q = sensorPos(sensors[b], t); g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke() }
+  } else if (t > 31) {
+    const k = prog(t, 31, 33)
+    g.strokeStyle = `rgba(103,232,249,${0.18 * k})`; g.lineWidth = 1
+    for (const [a, b] of meshLinks) { g.beginPath(); g.moveTo(...sensors[a].deb); g.lineTo(...sensors[b].deb); g.stroke() }
+    if (t > 45) for (const i of baseLinks) { g.beginPath(); g.moveTo(...sensors[i].deb); g.lineTo(...BASE); g.stroke() }
+  }
+  // parent arrows (tree) as the beacon spreads
+  const HOP_DT = 1.4, BEACON_T0 = 47
+  if (t > BEACON_T0) for (const s of sensors) {
+    if (!alive[s.i] || hop[s.i] < 1) continue
+    const tt = BEACON_T0 + (hop[s.i] - 1) * HOP_DT + 0.6
+    const k = prog(t, tt, tt + 0.5); if (k <= 0) continue
+    const to = parent[s.i] >= 0 ? sensors[parent[s.i]].deb : BASE, from = s.deb
+    const hl = t > 68 && highlighted(s.i, t)
+    arrow(from, to, k, hl ? '#facc15' : 'rgba(165,243,252,0.85)', hl ? 3 : 1.6)
+  }
+  // beacon pulses travelling outward
+  if (t > BEACON_T0 && t < 58) for (const s of sensors) {
+    if (!alive[s.i] || hop[s.i] < 1) continue
+    const tt = BEACON_T0 + (hop[s.i] - 1) * HOP_DT, k = prog(t, tt, tt + 0.6)
+    if (k <= 0 || k >= 1) continue
+    const from = parent[s.i] >= 0 ? sensors[parent[s.i]].deb : BASE
+    g.fillStyle = '#a5f3fc'; g.beginPath(); g.arc(lerp(from[0], s.deb[0], k), lerp(from[1], s.deb[1], k), 4, 0, 7); g.fill()
+  }
+  // sensors
+  for (const s of sensors) {
+    const p = sensorPos(s, t)
+    const dead = s.deathT !== null && t > s.deathT
+    let col = '#67e8f9', r = 5.5
+    if (dead) col = '#475569'
+    else if (t > 33 && t < 77) { const ar = arrival(s); if (dist(s.deb, VICTIM) <= DETECT_R && t > ar) col = t < ar + 0.6 ? '#ffffff' : '#34d399' }
+    if (!dead && t > 68 && CLUSTER.includes(s.i) && t > clusterLit(s.i)) { col = '#facc15'; r = 7 }
+    // death flash
+    if (s.deathT !== null && t > s.deathT && t < s.deathT + 0.5) { g.fillStyle = 'rgba(248,113,113,0.6)'; g.beginPath(); g.arc(p[0], p[1], 14 * (1 - (t - s.deathT) * 2), 0, 7); g.fill() }
+    g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill()
+    g.strokeStyle = '#0b1220'; g.lineWidth = 1.5; g.stroke()
+    if (dead) { g.strokeStyle = '#f87171'; g.lineWidth = 2; g.beginPath(); g.moveTo(p[0] - 5, p[1] - 5); g.lineTo(p[0] + 5, p[1] + 5); g.moveTo(p[0] + 5, p[1] - 5); g.lineTo(p[0] - 5, p[1] + 5); g.stroke() }
+    if (!dead && t > 47 && t < 68 && hop[s.i] > 0) { const tt = BEACON_T0 + (hop[s.i] - 1) * HOP_DT + 0.6; if (t > tt) text(String(hop[s.i]), p[0] + 7, p[1] - 7, { size: 11, color: '#a5f3fc', alpha: prog(t, tt, tt + 0.4) }) }
+    if (!dead && t > 33 && t < 46 && dist(s.deb, VICTIM) <= DETECT_R && t > arrival(s)) {
+      const ms = (dist(s.deb, VICTIM) * 0.02 / 1500 * 1000).toFixed(2)
+      text(`${ms} ms`, p[0] + 8, p[1] + 16, { size: 11, color: '#6ee7b7', alpha: prog(t, arrival(s), arrival(s) + 0.4) * fadeIO(t, 33, 46) })
+    }
+  }
+  g.restore()
+}
+function arrow(from, to, k, color, w) {
+  const x = lerp(from[0], to[0], 0.12), y = lerp(from[1], to[1], 0.12), ex = lerp(from[0], to[0], lerp(0.12, 0.82, k)), ey = lerp(from[1], to[1], lerp(0.12, 0.82, k))
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke()
+  if (k > 0.9) { const an = Math.atan2(to[1] - from[1], to[0] - from[0]); g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - 8 * Math.cos(an - 0.45), ey - 8 * Math.sin(an - 0.45)); g.lineTo(ex - 8 * Math.cos(an + 0.45), ey - 8 * Math.sin(an + 0.45)); g.closePath(); g.fill() }
+}
+
+// back-tracking from base to the cluster (68-77)
+const BT_T0 = 69, BT_HOP = 0.55
+const btChains = CLUSTER.map((c) => chainOf(c).reverse()) // base-side first
+function highlighted(i, t) { for (const ch of btChains) { const k = ch.indexOf(i); if (k >= 0 && t > BT_T0 + k * BT_HOP) return true } return false }
+function clusterLit(i) { const ch = btChains[CLUSTER.indexOf(i)]; return BT_T0 + (ch.length - 1) * BT_HOP + 0.3 }
+
+function drawWaves(t) {
+  if (t < WAVE_T0 || t > 46) return
+  for (let n = 0; n < 4; n++) {
+    const t0 = WAVE_T0 + n * 2.2, r = (t - t0) * WAVE_V; if (r <= 0) continue
+    const a = Math.max(0, 1 - r / 520) * fadeIO(t, 33, 46)
+    g.strokeStyle = `rgba(250,204,21,${0.7 * a})`; g.lineWidth = 2.5; g.beginPath(); g.arc(VICTIM[0], VICTIM[1], r, 0, 7); g.stroke()
+  }
+  if (t < 38) text('tap · tap · tap', VICTIM[0] - 30, VICTIM[1] + 34, { size: 15, color: '#fde68a', weight: 600, alpha: fadeIO(t, 33.5, 38) })
+}
+
+function drawPackets(t) {
+  if (t < 57 || t > 68.5) return
+  detecting.forEach((s, n) => {
+    const ch = chainOf(s.i), nodes = ch.map((i) => sensors[i].deb).concat([BASE]), t0 = 57.5 + n * 0.45
+    const total = nodes.length - 1, k = (t - t0) / 0.5
+    if (k < 0 || k > total + 0.4) return
+    const seg = Math.min(Math.floor(k), total - 1), f = Math.min(1, k - seg)
+    const p = [lerp(nodes[seg][0], nodes[seg + 1][0], f), lerp(nodes[seg][1], nodes[seg + 1][1], f)]
+    g.fillStyle = 'rgba(52,211,153,0.3)'; g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fill()
+    g.fillStyle = '#34d399'; g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.fill()
+  })
+  // reports arriving at the base
+  const got = detecting.filter((s, n) => t > 57.5 + n * 0.45 + 0.5 * chainOf(s.i).length).length
+  text(`timing reports received: ${got} / ${detecting.length}`, BASE[0] - 150, BASE[1] - 120, { size: 15, color: '#6ee7b7', weight: 600 })
+}
+
+function drawBase(t) {
+  const a = prog(t, 44, 46) * (1 - prog(t, 122, 124)); if (a <= 0) return
+  g.save(); g.globalAlpha = a
+  const [x, y] = BASE
+  rr(x - 52, y - 40, 104, 56, 8); g.fillStyle = '#1e3a5f'; g.fill(); g.strokeStyle = '#67e8f9'; g.lineWidth = 2; g.stroke()
+  g.fillStyle = '#0f172a'; g.fillRect(x - 36, y - 30, 50, 30); g.fillStyle = '#67e8f9'; g.fillRect(x - 33, y - 27, 44, 24)
+  g.strokeStyle = '#67e8f9'; g.beginPath(); g.moveTo(x + 30, y - 40); g.lineTo(x + 30, y - 72); g.stroke()
+  for (let i = 1; i <= 3; i++) { g.beginPath(); g.arc(x + 30, y - 72, 6 * i, -2.4, -0.7); g.stroke() }
+  g.fillStyle = '#334155'; g.beginPath(); g.arc(x - 30, y + 18, 9, 0, 7); g.arc(x + 30, y + 18, 9, 0, 7); g.fill()
+  text('Rescue base (gateway)', x, y + 44, { size: 14, color: '#a5f3fc', align: 'center', weight: 600 })
+  g.restore()
+}
+
+function drawLocalisation(t) {
+  if (t < 77 || t > 98.5) return
+  const out = 1 - prog(t, 97, 98.5)
+  const COLS = ['#f472b6', '#a78bfa', '#60a5fa', '#fb923c']
+  curves.forEach((segs, n) => {
+    const a = prog(t, 77.5 + n * 2, 79 + n * 2) * out; if (a <= 0) return
+    g.strokeStyle = COLS[n]; g.globalAlpha = a; g.lineWidth = 2.2; g.beginPath()
+    for (const [p, q] of segs) { g.moveTo(...p); g.lineTo(...q) } g.stroke(); g.globalAlpha = 1
+    const [i, j] = PAIRS[n]; const pi = sensors[i].deb, pj = sensors[j].deb
+    g.setLineDash([3, 4]); g.strokeStyle = COLS[n]; g.globalAlpha = a * 0.6; g.beginPath(); g.moveTo(...pi); g.lineTo(...pj); g.stroke(); g.setLineDash([]); g.globalAlpha = 1
+  })
+  if (t > 78) text('curves of equal arrival-time difference (one per sensor pair)', 250, 290, { size: 15, color: '#e9d5ff', alpha: fadeIO(t, 78, 88) })
+  // estimate converges
+  const cen = CLUSTER.map((c) => sensors[c].deb).reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0])
+  const k = ease(prog(t, 85, 88.5)), est = [lerp(cen[0], VICTIM[0] + 4, k), lerp(cen[1], VICTIM[1] - 3, k)], rad = lerp(110, 16, k)
+  if (t > 85) {
+    g.globalAlpha = out; g.strokeStyle = '#facc15'; g.lineWidth = 2; g.beginPath(); g.ellipse(est[0], est[1], rad, rad * 0.7, 0, 0, 7); g.stroke()
+    g.beginPath(); g.moveTo(est[0] - 22, est[1]); g.lineTo(est[0] + 22, est[1]); g.moveTo(est[0], est[1] - 22); g.lineTo(est[0], est[1] + 22); g.stroke(); g.globalAlpha = 1
+  }
+  // decoy: generator on the surface
+  if (t > 88.5) {
+    const a = fadeIO(t, 88.5, 98.5), gx = 1010, gy = 596
+    g.globalAlpha = a; rr(gx - 30, gy - 24, 60, 40, 5); g.fillStyle = '#78350f'; g.fill(); g.strokeStyle = '#fbbf24'; g.lineWidth = 2; g.stroke()
+    text('GEN', gx, gy + 1, { size: 14, color: '#fde68a', weight: 700, align: 'center', base: 'middle' })
+    for (let n = 0; n < 3; n++) { const r = ((t * 60 + n * 25) % 75) + 10; g.strokeStyle = `rgba(251,191,36,${0.6 * (1 - r / 85)})`; g.beginPath(); g.arc(gx, gy - 4, r, Math.PI, 2 * Math.PI); g.stroke() }
+    g.globalAlpha = 1
+    // sine glyph
+    g.strokeStyle = '#fbbf24'; g.globalAlpha = a; g.beginPath(); for (let i = 0; i <= 60; i++) { const x = 960 + i * 1.7, y = 470 + Math.sin(i / 3) * 8; i ? g.lineTo(x, y) : g.moveTo(x, y) } g.stroke(); g.globalAlpha = 1
+    text('steady 1,400 Hz hum', 960, 450, { size: 14, color: '#fde68a', alpha: a })
+    if (t > 90) badge('R4 not harmonic ✕  →  DECOY_REJECTED', 905, 495, '#7f1d1d', '#fecaca', prog(t, 90, 90.6) * a, 14)
+  }
+  // checklist for the tap
+  if (t > 92) {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0)
+    const a = fadeIO(t, 92, 98.5), x = 40, y = 70
+    g.globalAlpha = a; rr(x, y, 330, 196, 8); g.fillStyle = 'rgba(15,23,42,0.92)'; g.fill(); g.strokeStyle = '#34d399'; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1
+    text('Physics checks on the tap', x + 14, y + 26, { size: 16, weight: 700, alpha: a })
+    const R = ['R1  timings fit one point', 'R2  pair timings add up', 'R3  stable with any sensor left out', 'R4  not a machine tone', 'R5  two solvers agree']
+    R.forEach((r, i) => { const k = prog(t, 92.4 + i * 0.4, 92.7 + i * 0.4) * a; text('✓', x + 16, y + 56 + i * 24, { size: 17, color: '#34d399', weight: 700, alpha: k }); text(r, x + 40, y + 56 + i * 24, { size: 15, alpha: k }) })
+    if (t > 94.6) badge('SURVIVOR_CANDIDATE · depth ≈ 2.6 m (illustrative)', 380, 70, '#14532d', '#bbf7d0', prog(t, 94.6, 95.2) * a, 16)
+    g.restore()
+  }
+}
+
+function drawPartB(t) {
+  if (t < 98) return
+  // labels for block classes
+  const la = fadeIO(t, 100, 123)
+  if (la > 0) {
+    badge('KEYSTONE (RED)', 250, 380, '#991b1b', '#fff', prog(t, 100.5, 101) * la, 13)
+    badge('load-bearing slab (AMBER)', 560, 380, '#92400e', '#fff', prog(t, 103, 103.5) * la, 13)
+    badge('loose pile (GREEN)', 800, 420, '#166534', '#fff', prog(t, 105, 105.5) * la, 13)
+  }
+  // void
+  const va = prog(t, 106, 107)
+  if (va > 0) {
+    g.save(); g.globalAlpha = 0.28 * va * (1 - prog(t, 131, 133)); g.fillStyle = '#22d3ee'
+    g.beginPath(); g.moveTo(397, 404); g.lineTo(397, GROUND); g.lineTo(552, GROUND); g.closePath(); g.fill(); g.restore()
+    text('void · ~1.6 m³ (illustrative)', 235, 560, { size: 14, color: '#67e8f9', weight: 600, alpha: va * fadeIO(t, 106, 123) })
+    // opening ring at the crack
+    const ra = prog(t, 107.5, 108.5) * (1 - prog(t, 122, 123))
+    g.save(); g.globalAlpha = ra; g.strokeStyle = '#22c55e'; g.lineWidth = 3; g.beginPath(); g.ellipse(GAP[0], GAP[1], 24, 10, TH + Math.PI / 2, 0, 7); g.stroke(); g.restore()
+    if (ra > 0) badge('opening 0.7 m · PASSABLE', 560, 470, '#14532d', '#bbf7d0', ra, 13)
+  }
+  // A* exploration
+  if (t > 111 && t < 123) {
+    const k = prog(t, 111.2, 116.5), n = Math.floor(astar.visited.length * k), a = 1 - prog(t, 121, 123)
+    g.fillStyle = `rgba(167,139,250,${0.35 * a})`
+    for (let m = 0; m < n; m++) { const u = astar.visited[m]; g.fillRect(GX0 + (u % NX) * GS + 1, GY0 + Math.floor(u / NX) * GS + 1, GS - 2, GS - 2) }
+    if (t > 111.3 && t < 117) text('A* search: open, supported cells with ≥ 0.3 m clearance', 610, 340, { size: 14, color: '#ddd6fe', alpha: fadeIO(t, 111.3, 117) })
+  }
+  // route
+  if (t > 116.5 && astar.found) {
+    const k = ease(prog(t, 116.5, 119)), pts = astar.path, end = alongPath(pts, k)
+    const drawTo = () => { g.beginPath(); g.moveTo(...pts[0]); let L = routeLen * k; for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); if (L >= d) { g.lineTo(...pts[i]); L -= d } else { g.lineTo(end[0], end[1]); break } } }
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'
+    g.strokeStyle = 'rgba(103,232,249,0.16)'; g.lineWidth = 30; drawTo(); g.stroke()
+    g.strokeStyle = '#67e8f9'; g.lineWidth = 6; drawTo(); g.stroke()
+    g.restore()
+    if (t > 119) {
+      for (let q = 0.12; q < 0.95; q += 0.16) { const [x, y, an] = alongPath(pts, q); g.fillStyle = '#0e7490'; g.beginPath(); g.moveTo(x + 7 * Math.cos(an), y + 7 * Math.sin(an)); g.lineTo(x + 6 * Math.cos(an + 2.4), y + 6 * Math.sin(an + 2.4)); g.lineTo(x + 6 * Math.cos(an - 2.4), y + 6 * Math.sin(an - 2.4)); g.fill() }
+      badge('CANDIDATE_RESCUE_ROUTE · 0 collisions', 690, 300, '#155e75', '#cffafe', prog(t, 119, 119.6) * (1 - prog(t, 131, 133)), 14)
+      text('ENTRY', pts[0][0] + 10, pts[0][1] - 8, { size: 13, color: '#a5f3fc', weight: 700, alpha: 1 - prog(t, 131, 133) })
+    }
+  }
+  // shoring prop
+  if (t > 120) {
+    const k = ease(prog(t, 120, 121.5)), x = 414, top = 420
+    g.fillStyle = '#f97316'; g.fillRect(x - 6, lerp(GROUND, top, 0) - (GROUND - top) * k, 12, (GROUND - top) * k)
+    g.fillStyle = '#fdba74'; g.fillRect(x - 12, GROUND - 6, 24, 6); if (k > 0.98) g.fillRect(x - 12, top, 24, 5)
+    if (t < 123.5) badge('shoring prop', 300, 470, '#9a3412', '#ffedd5', prog(t, 121, 121.5) * (1 - prog(t, 123, 123.5)), 13)
+  }
+}
+
+function drawRescuer(t) {
+  if (t < 123 || !astar.found) return
+  const k = ease(prog(t, 123.5, 130)), [x, y, an] = alongPath(astar.path, Math.min(k, 0.97))
+  g.save(); g.translate(x, y); g.rotate(an)
+  g.strokeStyle = '#fb923c'; g.lineWidth = 6; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(-16, 0); g.lineTo(8, 0); g.moveTo(-16, 0); g.lineTo(-26, 7); g.moveTo(-16, 0); g.lineTo(-26, -6); g.moveTo(4, 0); g.lineTo(14, 8 * Math.sin(t * 10)); g.stroke()
+  g.fillStyle = '#fb923c'; g.beginPath(); g.arc(14, 0, 7, 0, 7); g.fill(); g.fillStyle = '#fde047'; g.fillRect(10, -9, 9, 4)
+  g.restore()
+  if (t > 130) { badge('contact made', 480, 520, '#166534', '#dcfce7', prog(t, 130, 130.5), 15) }
+}
+
+function drawCaptions(t) {
+  const cap = CAPS.find(([a, b]) => t >= a && t < b); if (!cap) return
+  const a = fadeIO(t, cap[0], cap[1], 0.4), lines = wrap(cap[2], 1080, 22), h = 22 + lines.length * 30
+  g.save(); g.globalAlpha = a; rr(80, H - h - 22, W - 160, h, 10); g.fillStyle = 'rgba(2,6,23,0.82)'; g.fill(); g.restore()
+  lines.forEach((l, i) => text(l, W / 2, H - h - 22 + 34 + i * 30, { size: 22, align: 'center', alpha: a }))
+}
+function drawHeader(t) {
+  const sc = SCENES.find(([a, b]) => t >= a && t < b); if (!sc) return
+  const a = fadeIO(t, sc[0], sc[1], 0.5)
+  text('SUB-SURFACE', 28, 40, { size: 20, weight: 800, color: '#67e8f9', alpha: a })
+  text(sc[2], 175, 40, { size: 20, weight: 600, alpha: a })
+  if ((t > 7 && t < 33) || (t > 45 && t < 77)) badge('CONCEPT · sensor mesh is a proposed design', W - 395, 18, '#78350f', '#fde68a', a * 0.95, 14)
+  else if (t >= 33 && t < 98) badge('Part A · implemented on recorded data', W - 330, 18, '#164e63', '#cffafe', a * 0.95, 14)
+  else if (t >= 98 && t < 123) badge('Part B · implemented in simulation', W - 300, 18, '#164e63', '#cffafe', a * 0.95, 14)
+  if (t > 40 && t < 98 && Math.random) {} // no-op (deterministic)
+}
+
+function titleCard(t) {
+  const a = 1 - prog(t, 6, 7.2); if (a <= 0) return
+  g.save(); g.globalAlpha = a; g.fillStyle = '#05080f'; g.fillRect(0, 0, W, H)
+  const k = ease(prog(t, 0.2, 1.6))
+  text('SUB-SURFACE', W / 2, 270 - 20 * (1 - k), { size: 72, weight: 800, color: '#67e8f9', align: 'center', alpha: k })
+  text('Finding and reaching a survivor under rubble', W / 2, 330, { size: 30, align: 'center', alpha: prog(t, 1, 2.2) })
+  text('Part A · life detection        Part B · structural analysis and safe route', W / 2, 390, { size: 20, color: '#94a3b8', align: 'center', alpha: prog(t, 1.8, 3) })
+  text('Concept animation · values are illustrative', W / 2, 460, { size: 16, color: '#fbbf24', align: 'center', alpha: prog(t, 2.6, 3.6) })
+  g.restore()
+}
+function endCard(t) {
+  const a = prog(t, 132, 133.2); if (a <= 0) return
+  g.save(); g.globalAlpha = a * 0.94; g.fillStyle = '#05080f'; g.fillRect(0, 0, W, H); g.restore()
+  text('SUB-SURFACE', W / 2, 110, { size: 52, weight: 800, color: '#67e8f9', align: 'center', alpha: a })
+  const steps = [['Sensors', 'feel the tap'], ['Hive-mind relay', 'neighbour to neighbour'], ['Locate', 'TDOA + 5 checks'], ['Keystones', 'removal simulation'], ['Voids', 'openings that fit'], ['Safe route', 'A* with clearance']]
+  steps.forEach(([h, s], i) => {
+    const k = prog(t, 133 + i * 0.35, 133.5 + i * 0.35) * a, x = 70 + i * 196
+    g.save(); g.globalAlpha = k; rr(x, 200, 170, 96, 10); g.fillStyle = i < 3 ? '#0c4a6e' : '#134e4a'; g.fill(); g.restore()
+    text(h, x + 85, 240, { size: 19, weight: 700, align: 'center', alpha: k }); text(s, x + 85, 270, { size: 14, color: '#cbd5e1', align: 'center', alpha: k })
+    if (i < 5) text('→', x + 183, 255, { size: 22, color: '#67e8f9', align: 'center', alpha: k })
+  })
+  text('Offline · runs on one laptop · every decision needs an engineer’s review', W / 2, 370, { size: 22, align: 'center', alpha: prog(t, 135.5, 136.5) })
+  text('Concept animation. The embedded-sensor hive mind is a proposed design. The prototype implements Part A on recorded sensor data', W / 2, 440, { size: 15, color: '#fbbf24', align: 'center', alpha: prog(t, 136, 137) })
+  text('and Part B (keystones, voids, routes, shoring) in simulation. All numbers shown here are illustrative.', W / 2, 462, { size: 15, color: '#fbbf24', align: 'center', alpha: prog(t, 136, 137) })
+}
+
+function render(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H)
+  g.setTransform(VIEW.s, 0, 0, VIEW.s, VIEW.tx, VIEW.ty)
+  background(t)
+  drawWaves(t)
+  drawBlocks(t)
+  drawVictim(t)
+  drawPartB(t)
+  drawSensorsAndMesh(t)
+  drawPackets(t)
+  drawBase(t)
+  drawLocalisation(t)
+  drawRescuer(t)
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  if (t > 25 && t < 33) text(`working sensors: ${sensors.filter((s) => s.deathT === null || t < s.deathT).length} / ${sensors.length}`, 960, 120, { size: 18, color: '#67e8f9', weight: 600, alpha: fadeIO(t, 26, 33) })
+  drawHeader(t)
+  drawCaptions(t)
+  titleCard(t)
+  endCard(t)
+}
+window.renderAt = render
+window.__info = { seed: () => window.__seed, astarFound: astar.found, routeLen, cluster: CLUSTER, alive: alive.filter(Boolean).length, sensors: sensors.length, maxHop: Math.max(...hop), detecting: detecting.length }
+
+// ---------- player ----------
+if (new URLSearchParams(location.search).has('export')) document.body.classList.add('export')
+else {
+  let t = 0, playing = true, last = performance.now()
+  const seek = document.getElementById('seek'), clock = document.getElementById('clock'), btn = document.getElementById('play')
+  btn.onclick = () => { playing = !playing; btn.textContent = playing ? 'Pause' : 'Play' }
+  document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); btn.click() } })
+  seek.oninput = () => { t = parseFloat(seek.value) }
+  const loop = (now) => {
+    if (playing) { t += (now - last) / 1000; if (t > DURATION) t = 0; seek.value = t }
+    last = now; render(t); clock.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+    requestAnimationFrame(loop)
+  }
+  requestAnimationFrame(loop)
+}
+</script>
+</body></html>
